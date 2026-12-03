@@ -5,17 +5,18 @@
  *  2. A cada 15 minutos, manda ao painel os e-mails trocados, para o histórico da Base.
  *  3. Define a assinatura padrão do Gmail (vale para e-mails escritos direto no Gmail).
  */
-export function codigoGmailScript(token: string, nome: string, assinatura: string): string {
+export function codigoGmailScript(token: string, nome: string, assinatura: string, email: string): string {
   const j = (v: string) => JSON.stringify(v);
   return `// Conecta Ativos: liga este Gmail ao painel. Não compartilhe este código (ele tem a chave da sua conta).
 var TOKEN = ${j(token)};
 var NOME = ${j(nome)};
+var EU = ${j(email.toLowerCase())};
 var SITE = "https://conectaativos.ind.br";
 var ASSINATURA = ${j(assinatura)};
 
 // Rode esta função uma vez (botão Executar) depois de implantar como app da Web.
 function instalar() {
-  var eu = Session.getEffectiveUser().getEmail();
+  var eu = EU;
   Gmail.Users.Settings.SendAs.patch({ signature: ASSINATURA }, "me", eu);
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger("sincronizar").timeBased().everyMinutes(15).create();
@@ -28,7 +29,7 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return saida({ erro: "Pedido inválido." }); }
   if (!req || req.token !== TOKEN) return saida({ erro: "Acesso negado." });
   try {
-    if (req.acao === "ping") return saida({ ok: true, email: Session.getEffectiveUser().getEmail() });
+    if (req.acao === "ping") return saida({ ok: true, email: EU });
     if (req.acao === "conversas") return saida({ ok: true, mensagens: conversas(req.email, 15) });
     if (req.acao === "enviar") return saida(enviar(req));
     return saida({ erro: "Ação desconhecida." });
@@ -75,7 +76,7 @@ function paraObjeto(m, eu) {
 
 function conversas(email, max) {
   if (!emailValido(email)) throw new Error("E-mail do contato inválido.");
-  var eu = Session.getEffectiveUser().getEmail().toLowerCase();
+  var eu = EU;
   var threads = GmailApp.search("from:" + email + " OR to:" + email + " OR cc:" + email, 0, max);
   var lista = [];
   threads.forEach(function (t) { t.getMessages().forEach(function (m) { lista.push(paraObjeto(m, eu)); }); });
@@ -90,7 +91,7 @@ function enviar(r) {
   if (!emailValido(r.para)) throw new Error("E-mail do contato inválido.");
   var corpo = String(r.texto || "").slice(0, 20000);
   if (!corpo.trim()) throw new Error("Escreva a mensagem.");
-  var eu = Session.getEffectiveUser().getEmail().toLowerCase();
+  var eu = EU;
   var htmlBody = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1F2937">' + html(corpo) + "</div><br>" + ASSINATURA;
   if (r.threadId) {
     var t = GmailApp.getThreadById(String(r.threadId));
@@ -112,7 +113,7 @@ function enviar(r) {
 
 // A cada 15 minutos: e-mails das últimas 2 horas vão para o histórico do painel.
 function sincronizar() {
-  var eu = Session.getEffectiveUser().getEmail().toLowerCase();
+  var eu = EU;
   var threads = GmailApp.search("newer_than:1d -in:chats -in:spam -in:trash", 0, 50);
   var limite = Date.now() - 2 * 60 * 60 * 1000;
   var lista = [];

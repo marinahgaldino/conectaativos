@@ -61,7 +61,7 @@ export const codigoGmail = createServerFn({ method: "POST" })
     }
     if (!conta) throw new Error("Não foi possível preparar a conta.");
     return {
-      codigo: codigoGmailScript(conta.token, PESSOAS[q.dono].nome, assinaturaHtml(q.dono)),
+      codigo: codigoGmailScript(conta.token, PESSOAS[q.dono].nome, assinaturaHtml(q.dono), PESSOAS[q.dono].email),
       manifesto: MANIFESTO_GMAIL_SCRIPT,
       emailEsperado: PESSOAS[q.dono].email,
     };
