@@ -1,0 +1,15 @@
+{
+  "name": "Conecta Ativos",
+  "short_name": "Conecta Ativos",
+  "description": "Inventário de equipamentos industriais: fotografe, fale e a ficha se preenche sozinha.",
+  "lang": "pt-BR",
+  "start_url": "/admin/inventarios",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F5F8",
+  "theme_color": "#1E2533",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/favicon.png", "sizes": "any", "type": "image/png" }
+  ]
+}
