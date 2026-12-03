@@ -27,6 +27,10 @@ import { abrirConversaWhats } from "@/whatsapp/WhatsAppLateral";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/base/$id")({
+  // ?de=<ficha da empresa>: "Adicionar contato" já vem com os dados da empresa preenchidos.
+  validateSearch: (s: Record<string, unknown>): { de?: string } => ({
+    de: typeof s.de === "string" && /^[0-9a-f-]{36}$/i.test(s.de) ? s.de : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Contato — Painel Conecta Ativos" },
@@ -163,6 +167,9 @@ function ContatoPage() {
 /** Cadastro com o máximo automático: cola a mensagem/assinatura e os campos se preenchem. */
 function NovoContato() {
   const navigate = useNavigate();
+  const { de } = Route.useSearch();
+  const buscarEmpresa = useServerFn(getContato);
+  const empresaBase = useQuery({ queryKey: ["base-contato", de], queryFn: () => buscarEmpresa({ data: { id: de! } }), enabled: !!de });
   const qc = useQueryClient();
   const criar = useServerFn(criarContato);
   const duplicado = useServerFn(acharDuplicado);
@@ -170,6 +177,23 @@ function NovoContato() {
   const [dados, setDados] = useState<DadosContato>({ carteira: "marina", contato_chave: true });
   const [procura, setProcura] = useState("");
   const [lido, setLido] = useState(false);
+
+  // Vindo de "Adicionar contato" numa empresa: copia os dados da empresa.
+  useEffect(() => {
+    const e = empresaBase.data?.contato;
+    if (!e) return;
+    setDados((d) => ({
+      ...d,
+      empresa: d.empresa || e.empresa || "",
+      site_url: d.site_url || e.site_url || "",
+      cidade: d.cidade || e.cidade || "",
+      estado: d.estado || e.estado || "",
+      setor: d.setor || e.setor || "",
+      segmento: d.segmento || e.segmento || "",
+      perfil: d.perfil || e.perfil || "",
+      carteira: e.carteira,
+    }));
+  }, [empresaBase.data]);
 
   function ler() {
     const l = lerContato(colado);
@@ -227,7 +251,14 @@ function NovoContato() {
       <Link to="/admin/base" className="inline-flex items-center gap-1 text-sm text-metal hover:text-graphite">
         <ArrowLeft className="h-4 w-4" /> Base Conecta
       </Link>
-      <h1 className="mt-2 text-2xl font-semibold text-graphite">Novo contato</h1>
+      <h1 className="mt-2 text-2xl font-semibold text-graphite">
+        Novo contato{empresaBase.data?.contato.empresa ? ` · ${empresaBase.data.contato.empresa}` : ""}
+      </h1>
+      {de && (
+        <p className="text-sm text-metal">
+          Dados da empresa já preenchidos. Coloque o contato-chave: nome completo, cargo, telefone e e-mail.
+        </p>
+      )}
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <Cartao titulo="Colar e preencher sozinho">
           <p className="text-sm text-metal">
@@ -504,7 +535,8 @@ function Ficha({ id }: { id: string }) {
   const leadAtivo = data.leads.some((l) => l.status === "aberto");
   const pode = data.podeEditar;
   // O que falta para o contato-chave ficar completo.
-  const falta = [
+  const ehEmpresa = !c.nome?.trim();
+  const falta = ehEmpresa ? [] : [
     !c.nome?.includes(" ") && "nome completo",
     !c.cargo && "cargo",
     !c.telefone && "telefone",
@@ -598,6 +630,11 @@ function Ficha({ id }: { id: string }) {
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Cartao titulo="Dados">
+            {ehEmpresa && !editando && (
+              <p className="mb-3 rounded-2xl px-3 py-2 text-xs" style={{ background: "#FFF4E0", color: "#8A5300" }}>
+                Ficha da empresa, ainda sem pessoa. Adicione o contato-chave em <b>Pessoas da empresa</b>.
+              </p>
+            )}
             {falta.length > 0 && !editando && (
               <p className="mb-3 rounded-2xl px-3 py-2 text-xs" style={{ background: "#FFF4E0", color: "#8A5300" }}>
                 Para o contato-chave ficar completo, falta: <b>{falta.join(", ")}</b>.
@@ -638,6 +675,45 @@ function Ficha({ id }: { id: string }) {
               </dl>
             )}
           </Cartao>
+
+          {c.empresa && (
+            <Cartao
+              titulo="Pessoas da empresa"
+              extra={
+                <Link
+                  to="/admin/base/$id"
+                  params={{ id: "novo" }}
+                  search={{ de: c.id }}
+                  data-acao
+                  className="rounded-2xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                >
+                  + Adicionar contato
+                </Link>
+              }
+            >
+              {data.daEmpresa.filter((p) => p.nome).length === 0 ? (
+                <p className="text-sm text-metal">Nenhuma pessoa cadastrada nesta empresa ainda.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {data.daEmpresa
+                    .filter((p) => p.nome)
+                    .map((p) => (
+                      <li key={p.id}>
+                        <Link to="/admin/base/$id" params={{ id: p.id }} className="flex items-center gap-2 text-sm hover:text-primary">
+                          <span className="font-semibold text-graphite">{p.nome}</span>
+                          {p.cargo && <span className="text-metal">· {p.cargo}</span>}
+                          {p.contato_chave && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-graphite px-2 py-0.5 text-[11px] text-white">
+                              <KeyRound className="h-3 w-3" /> Contato-chave
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </Cartao>
+          )}
 
           <Cartao titulo="Lead">
             <div className="space-y-2">

@@ -221,6 +221,8 @@ export interface FichaCompleta {
   }[];
   eventos: { id: string; tipo: string; texto: string | null; autor: string | null; created_at: string }[];
   anuncios: { id: string; titulo: string }[];
+  /** Outras fichas da mesma empresa (pessoas e a ficha da empresa). */
+  daEmpresa: { id: string; nome: string | null; cargo: string | null; contato_chave: boolean; carteira: Carteira }[];
 }
 
 export const getContato = createServerFn({ method: "GET" })
@@ -257,6 +259,15 @@ export const getContato = createServerFn({ method: "GET" })
         .limit(1000),
     ]);
     for (const r of [c, pr, ld, ev, pros, cl, eqs]) if (r.error) throw new Error(r.error.message);
+    const empresaNome = String((c.data as { empresa?: string | null }).empresa ?? "").trim();
+    const { data: mesmas } = empresaNome
+      ? await a.sb
+          .from("contatos")
+          .select("id, nome, cargo, contato_chave, carteira")
+          .ilike("empresa", empresaNome.replace(/[%_]/g, ""))
+          .neq("id", data.id)
+          .limit(30)
+      : { data: [] };
     const anuncios = ((eqs.data ?? []) as { id: string; titulo: string | null; created_at: string }[]).map((e) => ({
       id: e.id,
       titulo: e.titulo ?? "Equipamento",
@@ -333,6 +344,13 @@ export const getContato = createServerFn({ method: "GET" })
       leads,
       eventos: (ev.data ?? []) as FichaCompleta["eventos"],
       anuncios: anuncios.map(({ id, titulo }) => ({ id, titulo })),
+      daEmpresa: ((mesmas ?? []) as { id: string; nome: string | null; cargo: string | null; contato_chave: boolean | null; carteira: string }[]).map((m) => ({
+        id: m.id,
+        nome: m.nome,
+        cargo: m.cargo,
+        contato_chave: m.contato_chave === true,
+        carteira: ehCarteira(m.carteira) ? m.carteira : "marina",
+      })),
     };
   });
 

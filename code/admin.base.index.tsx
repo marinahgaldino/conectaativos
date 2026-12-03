@@ -74,7 +74,8 @@ function BasePage() {
     const t = normalizar(termo);
     const filtrados = (data?.contatos ?? []).filter((c) => {
       // Base geral: só contatos salvos de verdade (empresas sem contato ficam na Prospecção). Cliente que vende no site sempre aparece.
-      if (ver === "geral" && !ehKeyContact(c) && !c.vendeNoSite) return false;
+      // Na carteira aparecem também as empresas ainda sem contato (para a vendedora adicionar).
+      if (ver === "geral" && !carteira && !ehKeyContact(c) && !c.vendeNoSite) return false;
       if (ver === "vendem" && !c.vendeNoSite) return false;
       if (ver === "leads" && !c.leadsAbertos) return false;
       if (ver === "procuras" && !c.procuras.length) return false;
@@ -95,8 +96,8 @@ function BasePage() {
 
   // Contagem por tipo de produção só do que esta vista mostra (Base geral = contatos salvos).
   const daVista = useMemo(
-    () => (data?.contatos ?? []).filter((c) => ver !== "geral" || ehKeyContact(c) || c.vendeNoSite),
-    [data, ver],
+    () => (data?.contatos ?? []).filter((c) => ver !== "geral" || !!carteira || ehKeyContact(c) || c.vendeNoSite),
+    [data, ver, carteira],
   );
   const porSetor = useMemo(() => {
     const m = new Map<string, number>();
@@ -269,7 +270,7 @@ function BasePage() {
                     )}
                     {!ehKeyContact(c) && (
                       <span className="rounded-full border border-dashed border-metal px-2.5 py-0.5 text-xs font-medium text-metal">
-                        Completar contato
+                        {c.nome ? "Completar contato" : "Empresa · falta contato"}
                       </span>
                     )}
                     {c.perfil === "Dealer/revendedor" && (
