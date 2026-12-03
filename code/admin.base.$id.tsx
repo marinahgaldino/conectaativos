@@ -394,7 +394,7 @@ function EmailsCard({ id, email, novo, setNovo }: { id: string; email: string | 
                       type="button"
                       className="rounded-2xl"
                       disabled={!(respostas[cv.threadId] ?? "").trim() || enviar.isPending}
-                      onClick={() => enviar.mutate({ texto: respostas[cv.threadId] ?? "", threadId: cv.threadId })}
+                      onClick={() => enviar.mutate({ texto: respostas[cv.threadId] ?? "", threadId: cv.threadId, assunto: `Re: ${cv.assunto}` })}
                     >
                       {enviar.isPending && enviar.variables?.threadId === cv.threadId && <Loader2 className="h-4 w-4 animate-spin" />} Enviar
                     </Button>
