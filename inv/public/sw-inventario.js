@@ -1,8 +1,13 @@
-/* Conecta Ativos — inventário sem internet.
- * Com internet, tudo vem da rede (nada muda no site). Sem internet, as telas do inventário
- * e da coleta abrem a partir da cópia guardada no celular. */
-const CACHE = "conecta-inventario-v1";
-const TELAS = /^\/(admin\/inventarios|coleta)(\/|$)/;
+/* Conecta Ativos — app de inventário sem internet.
+ * Com internet, tudo vem da rede (nada muda no site). Sem internet, o app (/app) e as telas
+ * do inventário abrem a partir da cópia guardada no celular. */
+const CACHE = "conecta-inventario-v2";
+const TELAS = /^\/(app|admin\/inventarios)(\/|$)/;
+
+// Versões antigas do cache saem sozinhas.
+self.addEventListener("activate", (e) =>
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("conecta-inventario-") && k !== CACHE).map((k) => caches.delete(k))))),
+);
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
@@ -41,9 +46,15 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(async () => {
         const c = await caches.open(CACHE);
-        return (
-          (await c.match(req, { ignoreSearch: navegacao })) ||
-          (navegacao ? new Response("<h1>Sem internet</h1><p>Abra esta tela uma vez com internet para poder usar sem sinal.</p>", { headers: { "content-type": "text/html; charset=utf-8" } }) : Response.error())
+        const guardada = await c.match(req, { ignoreSearch: navegacao });
+        if (guardada) return guardada;
+        if (!navegacao) return Response.error();
+        // Tela do app nunca aberta neste celular: volta para o início do app, que está guardado.
+        if (url.pathname.startsWith("/app") && url.pathname !== "/app" && (await c.match("/app")))
+          return new Response('<meta http-equiv="refresh" content="0;url=/app">', { headers: { "content-type": "text/html; charset=utf-8" } });
+        return new Response(
+          '<meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;padding:24px;color:#1E2533"><h2>Sem internet</h2><p>Abra o app uma vez com internet neste celular para poder usar sem sinal.</p></body>',
+          { headers: { "content-type": "text/html; charset=utf-8" } },
         );
       }),
   );

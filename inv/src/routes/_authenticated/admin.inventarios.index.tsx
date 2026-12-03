@@ -3,12 +3,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ClipboardList, KeyRound, Loader2, Plus } from "lucide-react";
+import { ClipboardList, Copy, KeyRound, Loader2, MessageCircle, Plus, Smartphone, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { criarInventario, listInventarios, salvarChaveIA } from "@/lib/inventario.functions";
+import { convidarEquipe, criarInventario, desativarEquipe, listEquipe, listInventarios, salvarChaveIA, type MembroEquipe } from "@/lib/inventario.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/inventarios/")({
   head: () => ({ meta: [{ title: "Inventários — Painel Conecta Ativos" }, { name: "robots", content: "noindex" }] }),
@@ -25,6 +25,102 @@ function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 const dataBr = (d: string | null) => (d ? d.split("-").reverse().join("/") : "");
+
+const mensagemConvite = (nome: string, link: string) =>
+  `Olá, ${nome}! Este é o seu acesso ao app de inventário da Conecta Ativos.\n\n` +
+  `1. Crie sua senha por este link (vale por pouco tempo, use logo): ${link}\n` +
+  `2. No celular, abra conectaativos.ind.br/app e adicione à tela inicial (iPhone: Compartilhar > Adicionar à Tela de Início; Android: menu > Instalar app).\n` +
+  `3. Abra o app uma vez com internet antes de ir para a fábrica. Depois ele funciona sem sinal.`;
+
+/** Equipe de inventário: pessoas que só coletam pelo app (sem acesso ao painel nem aos preços). */
+function Equipe() {
+  const qc = useQueryClient();
+  const fnList = useServerFn(listEquipe);
+  const fnConvidar = useServerFn(convidarEquipe);
+  const fnAtivo = useServerFn(desativarEquipe);
+  const q = useQuery({ queryKey: ["inventario-equipe"], queryFn: () => fnList() });
+  const [f, setF] = useState({ nome: "", email: "", telefone: "" });
+  const [convite, setConvite] = useState<{ nome: string; telefone: string; link: string } | null>(null);
+
+  const convidar = useMutation({
+    mutationFn: (m: { nome: string; email: string; telefone: string }) => fnConvidar({ data: m }).then((r) => ({ ...m, ...r })),
+    onSuccess: (r) => {
+      setConvite({ nome: r.nome, telefone: r.telefone, link: r.link });
+      setF({ nome: "", email: "", telefone: "" });
+      void qc.invalidateQueries({ queryKey: ["inventario-equipe"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const ativo = useMutation({
+    mutationFn: (m: MembroEquipe) => fnAtivo({ data: { user_id: m.user_id, ativo: !m.ativo } }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["inventario-equipe"] }),
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const zap = (tel: string) => tel.replace(/\D/g, "").replace(/^(?!55)(\d{10,11})$/, "55$1");
+
+  return (
+    <Cartao titulo="Equipe de inventário">
+      <p className="text-sm text-metal">
+        Quem vai à fábrica coletar e não é vendedora. A pessoa recebe um link, cria a própria senha e usa só o app, sem ver preços nem o painel.
+      </p>
+      <ul className="mt-3 divide-y divide-border">
+        {(q.data ?? []).map((m) => (
+          <li key={m.user_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+            <span className="min-w-0 flex-1">
+              <span className={m.ativo ? "font-semibold text-graphite" : "text-metal line-through"}>{m.nome}</span>
+              <span className="block truncate text-xs text-metal">{m.email}</span>
+            </span>
+            <button
+              type="button"
+              className="text-xs font-semibold text-primary"
+              disabled={convidar.isPending}
+              onClick={() => convidar.mutate({ nome: m.nome, email: m.email, telefone: m.telefone ?? "" })}
+            >
+              Novo link
+            </button>
+            <button type="button" className="text-xs text-metal" disabled={ativo.isPending} onClick={() => ativo.mutate(m)}>
+              {m.ativo ? "Tirar acesso" : "Devolver acesso"}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {convite && (
+        <div className="mt-3 rounded-2xl bg-primary-soft p-3 text-sm text-primary-deep">
+          <p className="font-semibold">Link da {convite.nome} pronto</p>
+          <p className="text-xs">Envie agora: o link expira em pouco tempo. Se expirar, toque em "Novo link".</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-2xl"
+              onClick={() => void navigator.clipboard.writeText(mensagemConvite(convite.nome, convite.link)).then(() => toast.success("Mensagem copiada."))}
+            >
+              <Copy className="h-4 w-4" /> Copiar mensagem
+            </Button>
+            {zap(convite.telefone).length >= 12 && (
+              <Button size="sm" className="rounded-2xl" asChild>
+                <a href={`https://wa.me/${zap(convite.telefone)}?text=${encodeURIComponent(mensagemConvite(convite.nome, convite.link))}`} target="_blank" rel="noreferrer">
+                  <MessageCircle className="h-4 w-4" /> Enviar no WhatsApp
+                </a>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        <Input className="rounded-2xl" placeholder="Nome" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
+        <Input className="rounded-2xl" type="email" placeholder="E-mail" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Input className="rounded-2xl" inputMode="tel" placeholder="WhatsApp (opcional)" value={f.telefone} onChange={(e) => setF({ ...f, telefone: e.target.value })} />
+      </div>
+      <Button className="mt-2 w-full rounded-2xl" disabled={!f.nome.trim() || !f.email.trim() || convidar.isPending} onClick={() => convidar.mutate(f)}>
+        {convidar.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Cadastrar e gerar link
+      </Button>
+      <p className="mt-2 text-xs text-metal">Depois, em cada inventário, marque quem da equipe pode coletar nele.</p>
+    </Cartao>
+  );
+}
 
 function Inventarios() {
   const qc = useQueryClient();
@@ -132,6 +228,23 @@ function Inventarios() {
             </li>
           ))}
         </ul>
+
+        <Cartao titulo="App no celular">
+          <div className="flex items-start gap-3 text-sm text-metal">
+            <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+            <div className="space-y-1">
+              <p>
+                No celular, abra <b className="text-graphite">conectaativos.ind.br/app</b>, entre com seu e-mail e senha e adicione à tela inicial. O ícone da Conecta abre direto nos seus inventários.
+              </p>
+              <p>Antes de ir para a fábrica, abra o app uma vez com internet: ele guarda o acesso, os inventários e a tela de coleta. Na fábrica, funciona sem sinal e envia sozinho quando a internet voltar.</p>
+              <Link to="/app" className="inline-block font-semibold text-primary">
+                Abrir o app →
+              </Link>
+            </div>
+          </div>
+        </Cartao>
+
+        {q.data?.admin && <Equipe />}
 
         {q.data?.admin && (
           <Cartao titulo={q.data.iaConfigurada ? "IA configurada" : "Configurar a IA"}>

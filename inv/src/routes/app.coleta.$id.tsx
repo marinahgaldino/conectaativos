@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Camera, CloudOff, Mic, Square, X } from "lucide-react";
@@ -8,15 +7,15 @@ import { Camera, CloudOff, Mic, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useEnvioInventario } from "@/components/inventario/envio";
-import { getInventario } from "@/lib/inventario.functions";
-import { guardarItem, lerCache, registrarModoOffline, salvarCache } from "@/lib/inventario-offline";
+import { appInventarios } from "@/lib/inventario.functions";
+import { guardarItem, lerCache, registrarModoOffline, salvarListaCache, sessaoGuardada } from "@/lib/inventario-offline";
 import { cn } from "@/lib/utils";
 
 /**
- * Tela de coleta (fora do painel, para abrir rápido e sem internet):
+ * Tela de coleta do app (fora do painel, para abrir rápido e sem internet):
  * fotografa, fala, "Próximo item". Cada item fica guardado no celular e é enviado quando houver sinal.
  */
-export const Route = createFileRoute("/_authenticated/coleta/$id")({
+export const Route = createFileRoute("/app/coleta/$id")({
   head: () => ({
     meta: [
       { title: "Coleta — Conecta Ativos" },
@@ -59,24 +58,31 @@ const GUIA = ["Foto geral do equipamento", "Foto da plaqueta de identificação"
 
 function ColetaPage() {
   const { id } = Route.useParams();
-  const fnGet = useServerFn(getInventario);
-  const online = typeof navigator === "undefined" ? true : navigator.onLine;
-  const q = useQuery({ queryKey: ["inventario", id], queryFn: () => fnGet({ data: { id } }), enabled: online, retry: 0 });
-  const [cache, setCache] = useState(() => (typeof window === "undefined" ? null : lerCache(id)));
+  const navigate = useNavigate();
+  const fnLista = useServerFn(appInventarios);
+  const [cache, setCache] = useState<ReturnType<typeof lerCache>>(null);
   const envio = useEnvioInventario();
 
   useEffect(() => {
-    registrarModoOffline();
-  }, []);
-  useEffect(() => {
-    if (!q.data) return;
-    const c = { id, nome: q.data.inventario.nome, areas: q.data.areas };
-    salvarCache(c);
-    setCache(c);
-  }, [q.data, id]);
+    const s = sessaoGuardada();
+    if (!s) {
+      void navigate({ to: "/app" });
+      return;
+    }
+    setCache(lerCache(id));
+    registrarModoOffline(["/app"]);
+    // Com sinal, atualiza as áreas (podem ter sido criadas no painel).
+    if (navigator.onLine)
+      fnLista()
+        .then((r) => {
+          salvarListaCache({ userId: s.userId, nome: r.nome, papel: r.papel, atualizadoEm: Date.now(), inventarios: r.inventarios });
+          setCache(lerCache(id));
+        })
+        .catch(() => undefined);
+  }, [id, fnLista, navigate]);
 
-  const nome = q.data?.inventario.nome ?? cache?.nome ?? "Inventário";
-  const areas = q.data?.areas ?? cache?.areas ?? [];
+  const nome = cache?.nome ?? "Inventário";
+  const areas = cache?.areas ?? [];
 
   const [areaId, setAreaId] = useState<string | null>(null);
   useEffect(() => {
@@ -192,7 +198,7 @@ function ColetaPage() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
       <div className="flex items-center gap-2 bg-[#1E2533] px-4 py-3 text-white">
-        <Link to="/admin/inventarios/$id" params={{ id }} aria-label="Fechar" onClick={parar}>
+        <Link to="/app" aria-label="Fechar" onClick={parar}>
           <X className="h-5 w-5" />
         </Link>
         <span className="min-w-0 flex-1 truncate font-semibold">{nome}</span>

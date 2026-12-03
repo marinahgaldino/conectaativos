@@ -3,15 +3,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, CloudOff, Download, Loader2, Plus } from "lucide-react";
+import { ArrowLeft, CloudOff, Download, Loader2, Plus, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEnvioInventario } from "@/components/inventario/envio";
 import {
   addArea,
+  definirEquipeInventario,
   exportarInventario,
   getInventario,
+  listEquipe,
   salvarItem,
   type ItemLista,
 } from "@/lib/inventario.functions";
@@ -92,6 +94,50 @@ function Precificacao({ itens, areas }: { itens: ItemLista[]; areas: Map<string,
   );
 }
 
+/** Quem da equipe de inventário pode coletar aqui (administradora e vendedoras já podem sempre). */
+function QuemColeta({ inventarioId, equipe, aoMudar }: { inventarioId: string; equipe: string[]; aoMudar: () => void }) {
+  const fnEquipe = useServerFn(listEquipe);
+  const fnDefinir = useServerFn(definirEquipeInventario);
+  const q = useQuery({ queryKey: ["inventario-equipe"], queryFn: () => fnEquipe(), retry: 0 });
+  const definir = useMutation({
+    mutationFn: (ids: string[]) => fnDefinir({ data: { inventario_id: inventarioId, user_ids: ids } }),
+    onSuccess: aoMudar,
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const ativos = (q.data ?? []).filter((m) => m.ativo);
+  if (!q.data) return null;
+  return (
+    <div className="mt-4 rounded-2xl border border-border bg-surface p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-graphite">
+        <Users className="h-4 w-4 text-primary" /> Quem coleta pelo app
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <span className="rounded-full bg-muted px-3 py-1 text-xs text-metal">Marina, Gabrieli e Fabia</span>
+        {ativos.map((m) => {
+          const dentro = equipe.includes(m.user_id);
+          return (
+            <button
+              key={m.user_id}
+              type="button"
+              disabled={definir.isPending}
+              onClick={() => definir.mutate(dentro ? equipe.filter((x) => x !== m.user_id) : [...equipe, m.user_id])}
+              className={cn("rounded-full border px-3 py-1 text-xs", dentro ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-metal")}
+            >
+              {dentro ? "✓ " : "+ "}
+              {m.nome}
+            </button>
+          );
+        })}
+        {ativos.length === 0 && (
+          <Link to="/admin/inventarios" className="text-xs text-primary">
+            Cadastrar alguém da equipe
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function InventarioPage() {
   const { id } = Route.useParams();
   const { ver = "itens" } = Route.useSearch();
@@ -106,7 +152,7 @@ function InventarioPage() {
   });
   const atualizar = () => void qc.invalidateQueries({ queryKey: ["inventario", id] });
   const envio = useEnvioInventario(atualizar);
-  useEffect(() => registrarModoOffline([`/coleta/${id}`]), [id]);
+  useEffect(() => registrarModoOffline(["/app"]), [id]);
   useEffect(() => {
     if (q.data) salvarCache({ id, nome: q.data.inventario.nome, areas: q.data.areas });
   }, [q.data, id]);
@@ -161,6 +207,8 @@ function InventarioPage() {
           </div>
         ))}
       </div>
+
+      <QuemColeta inventarioId={id} equipe={((q.data.inventario as { equipe?: string[] }).equipe ?? []) as string[]} aoMudar={atualizar} />
 
       <div className="mt-4 flex gap-2 border-b border-border text-sm">
         {(["itens", "preco"] as const).map((k) => (
@@ -229,7 +277,7 @@ function InventarioPage() {
               </li>
             ))}
           </ul>
-          <Link to="/coleta/$id" params={{ id }} className="fixed bottom-6 right-6 z-40 rounded-full bg-primary px-6 py-4 text-sm font-bold text-primary-foreground shadow-lg">
+          <Link to="/app/coleta/$id" params={{ id }} className="fixed bottom-6 right-6 z-40 rounded-full bg-primary px-6 py-4 text-sm font-bold text-primary-foreground shadow-lg">
             + Item
           </Link>
         </>

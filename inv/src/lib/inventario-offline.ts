@@ -80,7 +80,81 @@ export function registrarModoOffline(extras: string[] = []) {
         .getEntriesByType("resource")
         .map((e) => e.name)
         .filter((u) => /\.(js|css|woff2?)(\?|$)/.test(u));
-      reg.active?.postMessage({ guardar: [location.pathname, ...extras, "/manifest.webmanifest", ...arquivos] });
+      (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ guardar: [location.pathname, ...extras, "/manifest.webmanifest", ...arquivos] });
     })
     .catch(() => undefined);
+}
+
+/* ───────────── Acesso no celular sem internet ───────────── */
+
+/**
+ * Quem está logado neste celular, lido direto da sessão guardada pelo Supabase.
+ * Funciona sem internet (não valida o token; o envio valida quando o sinal voltar).
+ */
+export function sessaoGuardada(): { userId: string; email: string } | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? "";
+      if (!/^sb-.+-auth-token$/.test(k)) continue;
+      const s = JSON.parse(localStorage.getItem(k) ?? "null") as { user?: { id?: string; email?: string }; refresh_token?: string } | null;
+      if (s?.user?.id && s.refresh_token) return { userId: s.user.id, email: s.user.email ?? "" };
+    }
+  } catch {
+    /* sem acesso ao armazenamento */
+  }
+  return null;
+}
+
+/** Lista de inventários da pessoa, guardada para abrir o app sem sinal. */
+export interface ListaCache {
+  userId: string;
+  nome: string;
+  papel: string;
+  atualizadoEm: number;
+  inventarios: {
+    id: string;
+    nome: string;
+    empresa: string | null;
+    cidade: string | null;
+    estado: string | null;
+    data_visita: string | null;
+    itens: number;
+    areas: { id: string; nome: string }[];
+  }[];
+}
+const CHAVE_LISTA = "conecta-inv-lista";
+export function salvarListaCache(l: ListaCache) {
+  try {
+    localStorage.setItem(CHAVE_LISTA, JSON.stringify(l));
+    for (const i of l.inventarios) salvarCache({ id: i.id, nome: i.nome, areas: i.areas });
+  } catch {
+    /* sem espaço */
+  }
+}
+export function lerListaCache(userId: string): ListaCache | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(CHAVE_LISTA) ?? "null") as ListaCache | null;
+    return l && l.userId === userId ? l : null;
+  } catch {
+    return null;
+  }
+}
+export function limparListaCache() {
+  try {
+    localStorage.removeItem(CHAVE_LISTA);
+  } catch {
+    /* nada */
+  }
+}
+
+/** Pede ao celular para não apagar as fotos guardadas quando faltar espaço; devolve o espaço livre estimado (MB). */
+export async function protegerArmazenamento(): Promise<{ protegido: boolean; livreMb: number | null }> {
+  try {
+    const protegido = (await navigator.storage?.persist?.()) ?? false;
+    const e = await navigator.storage?.estimate?.();
+    const livreMb = e?.quota != null && e.usage != null ? Math.round((e.quota - e.usage) / 1048576) : null;
+    return { protegido, livreMb };
+  } catch {
+    return { protegido: false, livreMb: null };
+  }
 }

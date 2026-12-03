@@ -12,16 +12,56 @@ type Ctx = { supabase: Parameters<typeof isAdminUser>[0]; userId: string };
 const BUCKET = "inventario";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOMES: Record<string, string> = { marina: "Marina", gabi: "Gabrieli", fabia: "Fabia" };
+const SITE = "https://conectaativos.ind.br";
 
-async function acesso(context: Ctx) {
+type Sb = import("@supabase/supabase-js").SupabaseClient;
+export type Papel = "admin" | "vendedora" | "equipe";
+interface Acesso {
+  sb: Sb;
+  admin: boolean;
+  /** Equipe de inventário: só coleta nos inventários em que foi colocada, sem ver preços. */
+  equipe: boolean;
+  papel: Papel;
+  quem: string;
+  userId: string;
+}
+
+async function acesso(context: Ctx): Promise<Acesso> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const sb = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
-  if (await isAdminUser(context.supabase, context.userId)) return { sb, admin: true, quem: "Marina" };
+  const sb = supabaseAdmin as unknown as Sb;
+  const base = { sb, userId: context.userId };
+  if (await isAdminUser(context.supabase, context.userId)) return { ...base, admin: true, equipe: false, papel: "admin", quem: "Marina" };
   const { data } = await sb.from("vendedoras").select("slug").eq("user_id", context.userId).maybeSingle();
   const slug = (data as { slug?: string } | null)?.slug;
-  if (!slug || !NOMES[slug]) throw new Error("Acesso negado");
-  return { sb, admin: false, quem: NOMES[slug] };
+  if (slug && NOMES[slug]) return { ...base, admin: false, equipe: false, papel: "vendedora", quem: NOMES[slug] };
+  const { data: m } = await sb.from("inventario_equipe").select("nome, ativo").eq("user_id", context.userId).maybeSingle();
+  const membro = m as { nome: string; ativo: boolean } | null;
+  if (membro?.ativo) return { ...base, admin: false, equipe: true, papel: "equipe", quem: membro.nome };
+  throw new Error("Acesso negado");
 }
+
+/** Equipe só entra nos inventários em que foi colocada. */
+async function exigirInventario(a: Acesso, inventarioId: string) {
+  if (!a.equipe) return;
+  const { data } = await a.sb.from("inventarios").select("id").eq("id", inventarioId).contains("equipe", [a.userId]).maybeSingle();
+  if (!data) throw new Error("Você não está na equipe deste inventário.");
+}
+async function exigirItem(a: Acesso, itemId: string) {
+  if (!a.equipe) return;
+  const { data } = await a.sb.from("inventario_itens").select("inventario_id").eq("id", itemId).maybeSingle();
+  const inv = (data as { inventario_id?: string } | null)?.inventario_id;
+  if (!inv) throw new Error("Item não encontrado.");
+  await exigirInventario(a, inv);
+}
+function soMesa(a: Acesso) {
+  if (a.equipe) throw new Error("Só a administradora e as vendedoras fazem isso.");
+}
+function soAdmin(a: Acesso) {
+  if (!a.admin) throw new Error("Só a administradora faz isso.");
+}
+const PRECOS = ["valor_compra", "valor_venda", "fonte_preco"];
+const semPrecos = <T extends Record<string, unknown>>(r: T, a: Acesso): T =>
+  a.equipe ? (Object.fromEntries(Object.entries(r).filter(([k]) => !PRECOS.includes(k))) as T) : r;
 
 const txt = (v: unknown, max = 300) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const uuid = (v: unknown) => {
@@ -46,10 +86,12 @@ export interface InventarioResumo {
 
 export const listInventarios = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ inventarios: InventarioResumo[]; iaConfigurada: boolean; admin: boolean }> => {
+  .handler(async ({ context }): Promise<{ inventarios: InventarioResumo[]; iaConfigurada: boolean; admin: boolean; papel: Papel }> => {
     const a = await acesso(context);
+    let consulta = a.sb.from("inventarios").select("id, nome, empresa, cidade, estado, data_visita, status").order("created_at", { ascending: false });
+    if (a.equipe) consulta = consulta.contains("equipe", [a.userId]);
     const [{ data: invs, error }, { data: itens }, { data: chave }] = await Promise.all([
-      a.sb.from("inventarios").select("id, nome, empresa, cidade, estado, data_visita, status").order("created_at", { ascending: false }),
+      consulta,
       a.sb.from("inventario_itens").select("inventario_id, status, valor_venda"),
       a.sb.from("config_segredos").select("chave").eq("chave", "anthropic_api_key").maybeSingle(),
     ]);
@@ -57,6 +99,7 @@ export const listInventarios = createServerFn({ method: "GET" })
     const its = (itens ?? []) as { inventario_id: string; status: string; valor_venda: number | null }[];
     return {
       admin: a.admin,
+      papel: a.papel,
       iaConfigurada: !!chave,
       inventarios: ((invs ?? []) as Omit<InventarioResumo, "itens" | "conferir" | "semPreco">[]).map((i) => {
         const meus = its.filter((x) => x.inventario_id === i.id);
@@ -75,6 +118,7 @@ export const criarInventario = createServerFn({ method: "POST" })
   .inputValidator((d: { nome: string; empresa?: string; endereco?: string; cidade?: string; estado?: string; data_visita?: string; areas?: string }) => d)
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    soMesa(a);
     const nome = txt(data.nome, 120);
     if (!nome) throw new Error("Dê um nome ao inventário.");
     const dataVisita = /^\d{4}-\d{2}-\d{2}$/.test(String(data.data_visita ?? "")) ? data.data_visita : null;
@@ -106,6 +150,7 @@ export const addArea = createServerFn({ method: "POST" })
   .inputValidator((d: { inventario_id: string; nome: string }) => ({ inventario_id: uuid(d?.inventario_id), nome: txt(d?.nome, 60) }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirInventario(a, data.inventario_id);
     if (!data.nome) throw new Error("Nome da área vazio.");
     const { data: area, error } = await a.sb.from("inventario_areas").insert({ inventario_id: data.inventario_id, nome: data.nome }).select("id, nome").single();
     if (error) throw new Error(error.message);
@@ -133,6 +178,7 @@ export const getInventario = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => ({ id: uuid(d?.id) }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirInventario(a, data.id);
     const [inv, areas, itens] = await Promise.all([
       a.sb.from("inventarios").select("*").eq("id", data.id).single(),
       a.sb.from("inventario_areas").select("id, nome").eq("inventario_id", data.id).order("created_at"),
@@ -153,7 +199,10 @@ export const getInventario = createServerFn({ method: "POST" })
     return {
       inventario: inv.data as Record<string, unknown> & { id: string; nome: string },
       areas: (areas.data ?? []) as { id: string; nome: string }[],
-      itens: rows.map(({ fotos, ...r }) => ({ ...r, codigo: codigoItem(r.numero), capa: fotos?.[0] ? assinadas.get(fotos[0]) ?? null : null })) as ItemLista[],
+      papel: a.papel,
+      itens: rows.map(({ fotos, ...r }) =>
+        semPrecos({ ...r, codigo: codigoItem(r.numero), capa: fotos?.[0] ? assinadas.get(fotos[0]) ?? null : null }, a),
+      ) as ItemLista[],
     };
   });
 
@@ -168,6 +217,7 @@ export const novoItem = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirInventario(a, data.inventario_id);
     let item: { id: string; numero: number } | null = null;
     for (let t = 0; t < 5 && !item; t++) {
       const { data: ult } = await a.sb
@@ -212,6 +262,7 @@ export const salvarColeta = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirItem(a, data.id);
     const dono = (p: string) => p.split("/")[1] === data.id;
     const { error } = await a.sb
       .from("inventario_itens")
@@ -232,6 +283,7 @@ export const processarItem = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => ({ id: uuid(d?.id) }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirItem(a, data.id);
     const { data: it, error } = await a.sb.from("inventario_itens").select("fotos, fala").eq("id", data.id).single();
     if (error || !it) throw new Error("Item não encontrado.");
     const ia = await import("@/lib/inventario-ia.server");
@@ -256,6 +308,7 @@ export const getItem = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => ({ id: uuid(d?.id) }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirItem(a, data.id);
     const { data: it, error } = await a.sb.from("inventario_itens").select("*").eq("id", data.id).single();
     if (error || !it) throw new Error("Item não encontrado.");
     const row = it as Record<string, unknown> & { fotos: string[]; audio_path: string | null; numero: number; inventario_id: string };
@@ -267,7 +320,8 @@ export const getItem = createServerFn({ method: "POST" })
     }
     const { data: areas } = await a.sb.from("inventario_areas").select("id, nome").eq("inventario_id", row.inventario_id).order("created_at");
     return {
-      item: { ...row, codigo: codigoItem(row.numero) },
+      item: semPrecos({ ...row, codigo: codigoItem(row.numero) }, a),
+      papel: a.papel,
       fotos: (row.fotos ?? []).map((p) => urls.get(p)).filter(Boolean) as string[],
       audio: row.audio_path ? urls.get(row.audio_path) ?? null : null,
       areas: (areas ?? []) as { id: string; nome: string }[],
@@ -288,6 +342,8 @@ export const salvarItem = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    await exigirItem(a, data.id);
+    if (a.equipe) for (const k of PRECOS) delete data.campos[k];
     const up: Record<string, unknown> = { updated_at: new Date().toISOString() };
     for (const k of EDITAVEIS) if (k in data.campos) up[k] = txt(data.campos[k], k === "observacoes" ? 4000 : 300);
     if ("quantidade" in data.campos) {
@@ -316,6 +372,7 @@ export const exportarInventario = createServerFn({ method: "POST" })
   .inputValidator((d: { id: string }) => ({ id: uuid(d?.id) }))
   .handler(async ({ data, context }) => {
     const a = await acesso(context);
+    soMesa(a);
     const [{ data: inv }, { data: areas }, { data: itens }] = await Promise.all([
       a.sb.from("inventarios").select("nome").eq("id", data.id).single(),
       a.sb.from("inventario_areas").select("id, nome").eq("inventario_id", data.id),
@@ -364,6 +421,136 @@ export const salvarChaveIA = createServerFn({ method: "POST" })
     const { error } = await a.sb
       .from("config_segredos")
       .upsert({ chave: "anthropic_api_key", valor: data.chave, atualizado_em: new Date().toISOString() });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/* ───────────── App de inventário (celular, funciona sem internet) ───────────── */
+
+export interface InventarioApp {
+  id: string;
+  nome: string;
+  empresa: string | null;
+  cidade: string | null;
+  estado: string | null;
+  data_visita: string | null;
+  itens: number;
+  areas: { id: string; nome: string }[];
+}
+
+/** Tudo o que o celular precisa guardar para coletar sem sinal: quem é a pessoa e os inventários dela, com as áreas. */
+export const appInventarios = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ nome: string; papel: Papel; inventarios: InventarioApp[] }> => {
+    const a = await acesso(context);
+    let consulta = a.sb
+      .from("inventarios")
+      .select("id, nome, empresa, cidade, estado, data_visita, status")
+      .neq("status", "arquivado")
+      .order("created_at", { ascending: false })
+      .limit(40);
+    if (a.equipe) consulta = consulta.contains("equipe", [a.userId]);
+    const { data: invs, error } = await consulta;
+    if (error) throw new Error(error.message);
+    const lista = (invs ?? []) as Omit<InventarioApp, "itens" | "areas">[];
+    const ids = lista.map((i) => i.id);
+    const [{ data: areas }, { data: itens }] = ids.length
+      ? await Promise.all([
+          a.sb.from("inventario_areas").select("id, nome, inventario_id").in("inventario_id", ids).order("created_at"),
+          a.sb.from("inventario_itens").select("inventario_id").in("inventario_id", ids),
+        ])
+      : [{ data: [] }, { data: [] }];
+    const ar = (areas ?? []) as { id: string; nome: string; inventario_id: string }[];
+    const it = (itens ?? []) as { inventario_id: string }[];
+    return {
+      nome: a.quem,
+      papel: a.papel,
+      inventarios: lista.map((i) => ({
+        id: i.id,
+        nome: i.nome,
+        empresa: i.empresa,
+        cidade: i.cidade,
+        estado: i.estado,
+        data_visita: i.data_visita,
+        itens: it.filter((x) => x.inventario_id === i.id).length,
+        areas: ar.filter((x) => x.inventario_id === i.id).map(({ id, nome }) => ({ id, nome })),
+      })),
+    };
+  });
+
+/* ───────────── Equipe de inventário (só a administradora) ───────────── */
+
+export interface MembroEquipe {
+  user_id: string;
+  nome: string;
+  email: string;
+  telefone: string | null;
+  ativo: boolean;
+}
+
+export const listEquipe = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<MembroEquipe[]> => {
+    const a = await acesso(context);
+    soMesa(a);
+    const { data, error } = await a.sb.from("inventario_equipe").select("user_id, nome, email, telefone, ativo").order("nome");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MembroEquipe[];
+  });
+
+/**
+ * Cadastra (ou reativa) alguém da equipe e devolve um link para a pessoa criar a própria senha.
+ * O link vai pelo WhatsApp/e-mail por quem convidou; a senha nunca passa pela administradora.
+ */
+export const convidarEquipe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { nome: string; email: string; telefone?: string }) => ({
+    nome: txt(d?.nome, 80),
+    email: String(d?.email ?? "").trim().toLowerCase(),
+    telefone: txt(d?.telefone, 30),
+  }))
+  .handler(async ({ data, context }) => {
+    const a = await acesso(context);
+    soAdmin(a);
+    if (!data.nome) throw new Error("Informe o nome.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) throw new Error("E-mail inválido.");
+    const { error: errCriar } = await a.sb.auth.admin.createUser({ email: data.email, email_confirm: true, user_metadata: { nome: data.nome } });
+    if (errCriar && !/already|registered|exists/i.test(errCriar.message)) throw new Error(errCriar.message);
+    const { data: link, error } = await a.sb.auth.admin.generateLink({
+      type: "recovery",
+      email: data.email,
+      options: { redirectTo: `${SITE}/app/senha` },
+    });
+    if (error || !link?.user) throw new Error(error?.message ?? "Não foi possível gerar o link.");
+    const { error: errEq } = await a.sb
+      .from("inventario_equipe")
+      .upsert({ user_id: link.user.id, nome: data.nome, email: data.email, telefone: data.telefone, ativo: true });
+    if (errEq) throw new Error(errEq.message);
+    return { link: link.properties.action_link };
+  });
+
+export const desativarEquipe = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { user_id: string; ativo: boolean }) => ({ user_id: uuid(d?.user_id), ativo: d?.ativo === true }))
+  .handler(async ({ data, context }) => {
+    const a = await acesso(context);
+    soAdmin(a);
+    const { error } = await a.sb.from("inventario_equipe").update({ ativo: data.ativo }).eq("user_id", data.user_id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Quem da equipe coleta neste inventário. */
+export const definirEquipeInventario = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { inventario_id: string; user_ids: string[] }) => ({
+    inventario_id: uuid(d?.inventario_id),
+    user_ids: (Array.isArray(d?.user_ids) ? d.user_ids : []).slice(0, 50).map(uuid),
+  }))
+  .handler(async ({ data, context }) => {
+    const a = await acesso(context);
+    soMesa(a);
+    const { error } = await a.sb.from("inventarios").update({ equipe: data.user_ids }).eq("id", data.inventario_id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
