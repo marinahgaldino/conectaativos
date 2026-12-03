@@ -3,7 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Mail, MessageCircle, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, Eye, KeyRound, Loader2, Mail, MessageCircle, RefreshCw, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,7 +77,19 @@ function FormDados({
   const set = (k: keyof DadosContato) => (e: { target: { value: string } }) => setDados({ ...dados, [k]: e.target.value });
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <Campo rotulo="Nome do contato">
+      <label className="flex items-start gap-3 rounded-2xl border border-border bg-muted/40 p-3 sm:col-span-2">
+        <input
+          type="checkbox"
+          className="mt-1 h-4 w-4 accent-[#1675E8]"
+          checked={dados.contato_chave ?? false}
+          onChange={(e) => setDados({ ...dados, contato_chave: e.target.checked })}
+        />
+        <span>
+          <span className="block text-sm font-semibold text-graphite">Contato-chave</span>
+          <span className="block text-xs text-metal">É a pessoa que decide a compra ou a venda do equipamento na empresa.</span>
+        </span>
+      </label>
+      <Campo rotulo="Nome completo do contato">
         <Input className="rounded-2xl" value={dados.nome ?? ""} onChange={set("nome")} />
       </Campo>
       <Campo rotulo="Empresa">
@@ -92,7 +104,10 @@ function FormDados({
       <Campo rotulo="E-mail">
         <Input className="rounded-2xl" type="email" value={dados.email ?? ""} onChange={set("email")} />
       </Campo>
-      <Campo rotulo="Site">
+      <Campo rotulo="LinkedIn (opcional)">
+        <Input className="rounded-2xl" placeholder="linkedin.com/in/…" value={dados.linkedin_url ?? ""} onChange={set("linkedin_url")} />
+      </Campo>
+      <Campo rotulo="Site da empresa">
         <Input className="rounded-2xl" value={dados.site_url ?? ""} onChange={set("site_url")} />
       </Campo>
       <Campo rotulo="Cidade">
@@ -152,7 +167,7 @@ function NovoContato() {
   const criar = useServerFn(criarContato);
   const duplicado = useServerFn(acharDuplicado);
   const [colado, setColado] = useState("");
-  const [dados, setDados] = useState<DadosContato>({ carteira: "marina" });
+  const [dados, setDados] = useState<DadosContato>({ carteira: "marina", contato_chave: true });
   const [procura, setProcura] = useState("");
   const [lido, setLido] = useState(false);
 
@@ -438,6 +453,7 @@ const paraDados = (c: ContatoFicha): DadosContato => ({
   segmento: c.segmento ?? "",
   perfil: c.perfil ?? "",
   carteira: c.carteira,
+  contato_chave: c.contato_chave,
   observacoes: c.observacoes ?? "",
 });
 
@@ -486,6 +502,14 @@ function Ficha({ id }: { id: string }) {
   if (error || !data) return <p className="mt-6 text-sm text-destructive">{(error as Error)?.message ?? "Contato não encontrado."}</p>;
   const c = data.contato;
   const leadAtivo = data.leads.some((l) => l.status === "aberto");
+  const pode = data.podeEditar;
+  // O que falta para o contato-chave ficar completo.
+  const falta = [
+    !c.nome?.includes(" ") && "nome completo",
+    !c.cargo && "cargo",
+    !c.telefone && "telefone",
+    !c.email && "e-mail",
+  ].filter(Boolean) as string[];
 
   function avisar(titulo: string, procuraId: string, equipmentId: string) {
     if (!c.telefone) {
@@ -501,10 +525,16 @@ function Ficha({ id }: { id: string }) {
   }
 
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", !pode && "[&_[data-acao]]:hidden")}>
       <Link to="/admin/base" className="inline-flex items-center gap-1 text-sm text-metal hover:text-graphite">
         <ArrowLeft className="h-4 w-4" /> Base Conecta
       </Link>
+      {!pode && (
+        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-muted px-4 py-2.5 text-sm text-graphite">
+          <Eye className="h-4 w-4 shrink-0 text-metal" /> Contato da carteira de <b>{NOME_CARTEIRA[c.carteira]}</b>: você vê tudo, mas
+          quem edita, anota e manda mensagem é ela.
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-graphite">
@@ -517,6 +547,11 @@ function Ficha({ id }: { id: string }) {
               .join(" · ")}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
+            {c.contato_chave && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-graphite px-2.5 py-0.5 text-xs font-medium text-white">
+                <KeyRound className="h-3 w-3" /> Contato-chave
+              </span>
+            )}
             {data.vendeNoSite.length > 0 && (
               <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">Vende no site</span>
             )}
@@ -525,14 +560,14 @@ function Ficha({ id }: { id: string }) {
                 Lead
               </span>
             )}
-            {c.perfil && <span className="rounded-full bg-graphite px-2.5 py-0.5 text-xs font-medium text-white">{c.perfil}</span>}
+            {c.perfil && <span className="rounded-full border border-graphite px-2.5 py-0.5 text-xs font-medium text-graphite">{c.perfil}</span>}
             {c.setor && <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-deep">{c.setor}</span>}
             <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-graphite">
               <span className="h-2 w-2 rounded-full" style={{ background: COR_CARTEIRA[c.carteira] }} /> {NOME_CARTEIRA[c.carteira]}
             </span>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2" data-acao>
           <Button
             type="button"
             className="rounded-2xl bg-[#25D366] text-white hover:bg-[#1ebe5b]"
@@ -563,6 +598,11 @@ function Ficha({ id }: { id: string }) {
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Cartao titulo="Dados">
+            {falta.length > 0 && !editando && (
+              <p className="mb-3 rounded-2xl px-3 py-2 text-xs" style={{ background: "#FFF4E0", color: "#8A5300" }}>
+                Para o contato-chave ficar completo, falta: <b>{falta.join(", ")}</b>.
+              </p>
+            )}
             {editando ? (
               <>
                 <FormDados dados={dados} setDados={setDados} admin={data.admin} mostrarCarteira />
@@ -583,7 +623,8 @@ function Ficha({ id }: { id: string }) {
                     ["E-mail", c.email],
                     ["Empresa", c.empresa],
                     ["Cargo", c.cargo],
-                    ["Site", c.site_url],
+                    ["LinkedIn", c.linkedin_url],
+                    ["Site da empresa", c.site_url],
                     ["Segmento", c.segmento],
                     ["Cidade", [c.cidade, c.estado].filter(Boolean).join("/")],
                     ["Observações", c.observacoes],
@@ -617,7 +658,7 @@ function Ficha({ id }: { id: string }) {
                     {l.observacao ? ` · "${l.observacao}"` : ""}
                   </p>
                   {l.status === "aberto" ? (
-                    <div className="mt-2 flex gap-2">
+                    <div className="mt-2 flex gap-2" data-acao>
                       <Button type="button" size="sm" className="rounded-2xl" onClick={() => acao.mutate(() => fnFecharLead({ data: { id: l.id, status: "venda" } }))}>
                         Virou venda
                       </Button>
@@ -634,6 +675,7 @@ function Ficha({ id }: { id: string }) {
                   ) : (
                     <button
                       type="button"
+                      data-acao
                       className="mt-1 text-xs text-primary underline"
                       onClick={() => acao.mutate(() => fnFecharLead({ data: { id: l.id, status: "aberto" } }))}
                     >
@@ -643,8 +685,9 @@ function Ficha({ id }: { id: string }) {
                 </div>
               ))}
             </div>
+            {!pode && data.leads.length === 0 && <p className="text-sm text-metal">Sem lead.</p>}
             {leadAberto ? (
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-2" data-acao>
                 <select className={selectCls} value={leadEq} onChange={(e) => setLeadEq(e.target.value)}>
                   <option value="">Anúncio (opcional)</option>
                   {data.anuncios.map((a) => (
@@ -678,6 +721,7 @@ function Ficha({ id }: { id: string }) {
               <Button
                 type="button"
                 variant="outline"
+                data-acao
                 className="mt-3 rounded-2xl border-[#15803D] text-[#15803D]"
                 onClick={() => setLeadAberto(true)}
               >
@@ -712,7 +756,7 @@ function Ficha({ id }: { id: string }) {
             </Cartao>
           )}
 
-          <EmailsCard id={id} email={c.email} novo={novoEmail} setNovo={setNovoEmail} />
+          {pode && <EmailsCard id={id} email={c.email} novo={novoEmail} setNovo={setNovoEmail} />}
         </div>
 
         <div className="space-y-4">
@@ -754,7 +798,7 @@ function Ficha({ id }: { id: string }) {
                     <div key={e.id} className="mt-2 rounded-2xl border border-[#BFE8CC] bg-[#EAF8EF] p-3">
                       <p className="text-sm font-semibold text-[#0B6B3A]">Anúncio compatível</p>
                       <p className="text-sm text-graphite">{e.titulo}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
+                      <div className="mt-2 flex flex-wrap gap-2" data-acao>
                         <Button type="button" size="sm" className="rounded-2xl bg-[#25D366] text-white hover:bg-[#1ebe5b]" onClick={() => avisar(e.titulo, p.id, e.id)}>
                           Avisar pelo WhatsApp
                         </Button>
@@ -770,7 +814,7 @@ function Ficha({ id }: { id: string }) {
                       </div>
                     </div>
                   ))}
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs">
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs" data-acao>
                     {p.status !== "atendida" && (
                       <button type="button" className="text-primary underline" onClick={() => acao.mutate(() => fnAtProcura({ data: { id: p.id, acao: "atendida" } }))}>
                         Marcar como atendida
@@ -789,7 +833,7 @@ function Ficha({ id }: { id: string }) {
                 </div>
               ))}
             </div>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex gap-2" data-acao>
               <Input
                 className="rounded-2xl"
                 placeholder="Ex.: caldeira a lenha 500 kg/h, até R$ 80 mil"
@@ -813,7 +857,7 @@ function Ficha({ id }: { id: string }) {
           </Cartao>
 
           <Cartao titulo="Histórico" extra={<span className="text-xs text-metal">tudo fica salvo, nada se apaga</span>}>
-            <div className="flex gap-2">
+            <div className="flex gap-2" data-acao>
               <Input className="rounded-2xl" placeholder="Anotar: ligação, visita, proposta…" value={nota} onChange={(e) => setNota(e.target.value)} />
               <Button
                 type="button"
