@@ -54,9 +54,6 @@ export function assinaturaHtml(quem: Carteira): string {
   return (
     `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-spacing:0">` +
     linhas.map((l) => `<tr>${l}</tr>`).join("") +
-    `</table>` +
-    `<div style="font-family:Arial,sans-serif;font-size:12px;color:#6B7280;margin-top:6px">` +
-    `${esc(p.nome)} · Conecta Ativos · <a href="${WHATS}" style="color:#1675E8;text-decoration:none">(19) 99224-5656</a> · ` +
-    `<a href="${SITE}" style="color:#1675E8;text-decoration:none">conectaativos.ind.br</a></div>`
+    `</table>`
   );
 }

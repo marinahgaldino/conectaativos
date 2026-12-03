@@ -92,7 +92,7 @@ function enviar(r) {
   var corpo = String(r.texto || "").slice(0, 20000);
   if (!corpo.trim()) throw new Error("Escreva a mensagem.");
   var eu = EU;
-  var htmlBody = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1F2937">' + html(corpo) + "</div><br>" + ASSINATURA;
+  var htmlBody = '<div style="font-family:Arial,sans-serif;font-size:13px;line-height:1.45;color:#1F2937">' + html(corpo) + "</div><br>" + ASSINATURA;
   if (r.threadId) {
     var t = GmailApp.getThreadById(String(r.threadId));
     if (!t) throw new Error("Conversa não encontrada no Gmail.");
