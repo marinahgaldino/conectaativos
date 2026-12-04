@@ -744,13 +744,13 @@ export function EstudioEditor() {
   );
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 pb-[env(safe-area-inset-bottom)] sm:gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base sm:[&_input:not([type=color])]:text-sm [&_input:not([type=color])]:min-h-11 sm:[&_input:not([type=color])]:min-h-9">
+    <div className="flex min-w-0 flex-col gap-4 pb-[env(safe-area-inset-bottom)] sm:gap-6 lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base sm:[&_input:not([type=color])]:text-sm [&_input:not([type=color])]:min-h-11 sm:[&_input:not([type=color])]:min-h-9">
       {/* Prévia — em cima no celular, à direita no desktop */}
       <div className="contents lg:order-last lg:block lg:min-w-0">
         <div className="contents lg:sticky lg:top-6 lg:block">
           <div className="sticky top-16 z-20 -mx-1 bg-background px-1 py-2 lg:static lg:m-0 lg:bg-transparent lg:p-0">
           <div
-            className="relative mx-auto w-full min-w-0 max-w-[min(520px,calc(34svh*var(--proporcao)))] overflow-hidden rounded-xl border border-border bg-graphite shadow-sm lg:max-w-[520px]"
+            className="relative mx-auto w-full min-w-0 max-w-[min(520px,calc(38svh*var(--proporcao)))] overflow-hidden rounded-xl border border-border bg-graphite shadow-sm lg:max-w-[520px]"
             style={{ "--proporcao": dims.w / dims.h } as React.CSSProperties}
           >
             {fontesProntas ? (
