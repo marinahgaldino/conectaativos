@@ -480,7 +480,16 @@ export function EstudioEditor() {
       const eq = await buscarAnuncio({ data: { id } });
       const titulo =
         [valorPreenchido(eq.fabricante), valorPreenchido(eq.modelo)].filter(Boolean).join(" ") || eq.titulo || "";
-      const linhas = dividirTitulo(eq.titulo || titulo);
+      // No estilo Industrial o fabricante já sai em azul embaixo do título: não repete no título.
+      const fabricante = valorPreenchido(eq.fabricante).trim();
+      const tituloBase = eq.titulo || titulo;
+      const semFabricante = fabricante
+        ? tituloBase
+            .split(/\s+/)
+            .filter((p) => p.toLowerCase() !== fabricante.toLowerCase())
+            .join(" ")
+            .trim()
+        : tituloBase;
       const tecnicos = (eq.tecnicos ?? {}) as Record<string, string>;
       const itens = Object.entries(tecnicos)
         .filter(([k, v]) => v?.trim() && k !== "Preço negociável" && k !== "Itens inclusos")
@@ -489,6 +498,7 @@ export function EstudioEditor() {
       const cidade = [eq.cidade, eq.estado].filter(Boolean).join(" - ");
 
       setEstado((prev) => {
+        const linhas = dividirTitulo(prev.estilo === "industrial" && semFabricante ? semFabricante : tituloBase);
         const patch = {
           titulo: { ...prev.formatos[prev.formato].titulo, linhas, azuis: [] },
           itens: { ...prev.formatos[prev.formato].itens, lista: itens.length ? itens : prev.formatos[prev.formato].itens.lista },
@@ -738,9 +748,9 @@ export function EstudioEditor() {
       {/* Prévia — em cima no celular, à direita no desktop */}
       <div className="contents lg:order-last lg:block lg:min-w-0">
         <div className="contents lg:sticky lg:top-6 lg:block">
-          <div className="sticky top-0 z-20 -mx-1 bg-background px-1 py-2 lg:static lg:m-0 lg:bg-transparent lg:p-0">
+          <div className="sticky top-16 z-20 -mx-1 bg-background px-1 py-2 lg:static lg:m-0 lg:bg-transparent lg:p-0">
           <div
-            className="relative mx-auto w-full min-w-0 max-w-[min(520px,calc(46svh*var(--proporcao)))] overflow-hidden rounded-xl border border-border bg-graphite shadow-sm lg:max-w-[520px]"
+            className="relative mx-auto w-full min-w-0 max-w-[min(520px,calc(34svh*var(--proporcao)))] overflow-hidden rounded-xl border border-border bg-graphite shadow-sm lg:max-w-[520px]"
             style={{ "--proporcao": dims.w / dims.h } as React.CSSProperties}
           >
             {fontesProntas ? (
@@ -779,7 +789,7 @@ export function EstudioEditor() {
             </Button>
           </div>}
           {industrial && recortando && <p role="status" className="mt-2 flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Recortando...</p>}
-           <div className="mt-4 flex flex-col gap-2 xl:flex-row xl:justify-center">
+           <div className="mt-4 hidden flex-col gap-2 lg:flex xl:flex-row xl:justify-center">
             {imagens.video && !industrial && (
               <Button className="min-h-11" onClick={() => void exportarVideo(formato)} disabled={exportando !== null}>
                 {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -1190,6 +1200,25 @@ export function EstudioEditor() {
           <Lock className="h-3.5 w-3.5 shrink-0" />
           O Estúdio de Posts é visível só para você, dentro do painel.
         </div>
+        {/* Celular: baixar depois de editar (no computador os botões ficam embaixo da prévia) */}
+           <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4 lg:hidden">
+            {imagens.video && !industrial && (
+              <Button className="min-h-11" onClick={() => void exportarVideo(formato)} disabled={exportando !== null}>
+                {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                Baixar vídeo ({dims.w}×{dims.h})
+              </Button>
+            )}
+             <Button className="min-h-11" variant={imagens.video && !industrial ? "outline" : "default"} onClick={() => exportar(formato)} disabled={exportando !== null || recortando}>
+              {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Baixar PNG ({dims.w}×{dims.h})
+            </Button>
+            {formatosDisponiveis.filter((id) => id !== formato).map((id) => (
+              <Button key={id} className="min-h-11" variant="outline" onClick={() => exportar(id)} disabled={exportando !== null || recortando}>
+                {exportando === id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                Baixar {rotuloFormato(id)} {FORMATOS[id].w}×{FORMATOS[id].h}
+              </Button>
+            ))}
+          </div>
       </div>
     </div>
   );
