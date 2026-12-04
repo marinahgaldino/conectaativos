@@ -1,0 +1,11 @@
+export function slugColecao(nome: string): string {
+  return nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+export function colecaoVisivel(c: { ativa: boolean }, home = false): boolean {
+  return c.ativa && (!home || Boolean((c as { mostrar_na_home?: boolean }).mostrar_na_home));
+}
+export function itemColecaoVisivel(e: { publicado: boolean; rascunho: boolean; aprovacao: string }): boolean {
+  return e.publicado && !e.rascunho && e.aprovacao !== "recusado";
+}
+export const linkColecao = (slug: string) => `https://conectaativos.ind.br/projeto/${encodeURIComponent(slug)}`;
+export const mensagemColecao = (nome: string, slug: string) => `Olá! Tenho interesse no projeto ${nome}.\n${linkColecao(slug)}`;

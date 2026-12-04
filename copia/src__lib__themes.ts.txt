@@ -1,0 +1,147 @@
+export const THEMES = [
+  "Envase e Embalagem",
+  "Equipamentos para Doces",
+  "Tanques e Equipamentos de Processo",
+  "Usinagem e Ferramentaria",
+  "Outros equipamentos",
+  "Fábricas e Complexos Industriais",
+] as const;
+
+export type Tema = (typeof THEMES)[number];
+
+export interface CampoTecnicoTema {
+  nome: string;
+  exemplo: string;
+}
+
+/**
+ * Campos técnicos sugeridos por tema no cadastro (o campo "Ano" é exibido
+ * pelo formulário logo depois desta lista e salvo na coluna ano).
+ */
+export const THEME_TECNICOS: Record<Tema, CampoTecnicoTema[]> = {
+  "Envase e Embalagem": [
+    { nome: "Capacidade", exemplo: "3.000 unid/h" },
+    { nome: "Nº de bicos", exemplo: "8" },
+    { nome: "Volume", exemplo: "500 mL" },
+    { nome: "Tipo de embalagem", exemplo: "PET" },
+    { nome: "Tensão", exemplo: "380 V" },
+  ],
+  "Equipamentos para Doces": [
+    { nome: "Capacidade", exemplo: "300 L ou 50 kg/h" },
+    { nome: "Material", exemplo: "Aço inox 304" },
+    { nome: "Aquecimento", exemplo: "Gás / elétrico" },
+    { nome: "Potência", exemplo: "5 CV" },
+    { nome: "Tensão", exemplo: "220 V" },
+  ],
+  "Tanques e Equipamentos de Processo": [
+    { nome: "Capacidade", exemplo: "5.000 L" },
+    { nome: "Material", exemplo: "Aço inox 316" },
+    { nome: "Motor/agitador", exemplo: "3 CV" },
+    { nome: "Camisa/aquecimento", exemplo: "Sim, a vapor" },
+    { nome: "Pressão", exemplo: "3 bar" },
+  ],
+  "Usinagem e Ferramentaria": [
+    { nome: "Cursos X/Y/Z", exemplo: "800 × 450 × 400 mm" },
+    { nome: "Capacidade", exemplo: "30 toneladas / Ø 500 mm" },
+    { nome: "Potência", exemplo: "5 CV" },
+    { nome: "Tensão", exemplo: "380 V" },
+    { nome: "Peso", exemplo: "1.200 kg" },
+  ],
+  "Outros equipamentos": [
+    { nome: "Capacidade", exemplo: "L, kg/h, unid/h ou t" },
+    { nome: "Potência", exemplo: "10 CV" },
+    { nome: "Tensão", exemplo: "380 V" },
+    { nome: "Dimensões", exemplo: "2,0 × 1,0 × 1,5 m" },
+    { nome: "Peso", exemplo: "800 kg" },
+  ],
+  "Fábricas e Complexos Industriais": [
+    { nome: "Área construída", exemplo: "2.500 m²" },
+    { nome: "Área do terreno", exemplo: "10.000 m²" },
+    { nome: "Produto/segmento", exemplo: "Laticínios" },
+    { nome: "Capacidade de produção", exemplo: "20 t/dia" },
+    { nome: "Cidade/UF", exemplo: "Campinas/SP" },
+  ],
+};
+
+/** Tema do anúncio a partir dos setores salvos ("" quando nenhum tema conhecido). */
+export function temaDoAnuncio(setores: string[] | null | undefined): Tema | "" {
+  const s = normalizeSectors(setores);
+  return THEMES.find((t) => s.includes(t)) ?? "";
+}
+
+/** Nomes de itens técnicos que não pertencem mais a tecnicos (viraram colunas). */
+export const TECNICOS_FORA = ["Itens inclusos", "Preço negociável", "Observações"] as const;
+
+export interface ThemeCount { nome: string; total: number }
+
+export function visibleThemes(counts: ThemeCount[]): ThemeCount[] {
+  return THEMES.flatMap((nome) => {
+    const count = counts.find((item) => item.nome === nome);
+    return count && count.total > 0 ? [count] : [];
+  });
+}
+
+export function normalizeSectors(value: unknown): string[] {
+  if (typeof value === "string") return value ? [value] : [];
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+export function themeCatalogParams(nome: string): URLSearchParams {
+  return new URLSearchParams({ setor: nome, ordem: "recentes", pagina: "1" });
+}
+
+export function latestThemeItems<T>(items: T[]): T[] {
+  return items.slice(0, 4);
+}
+export interface ThemeSeo {
+  titulo: string;
+  h1: string;
+  descricao: string;
+  texto: string[];
+  faq: Array<{ pergunta: string; resposta: string }>;
+}
+
+/** Texto extra de busca do Google por tema (opcional). */
+export const THEME_SEO: Partial<Record<Tema, ThemeSeo>> = {
+  "Envase e Embalagem": {
+    titulo: "Envasadora usada à venda: monoblocos e linhas de envase | Conecta Ativos",
+    h1: "Envasadoras usadas e máquinas de envase",
+    descricao:
+      "Envasadoras usadas, monoblocos enchedora e tampadora, envasadoras de refrigerante, água, sucos e cerveja, rotuladoras e linhas completas de envase à venda em todo o Brasil.",
+    texto: [
+      "Aqui estão as envasadoras e máquinas de envase usadas anunciadas na Conecta Ativos: monoblocos (enchedora e tampadora), envasadoras isobáricas para refrigerante e cerveja, envasadoras para água e sucos, rotuladoras, sopradoras, embaladoras e linhas completas de envase em PET, vidro e lata.",
+      "Cada anúncio traz fotos, ficha técnica e localização. Para tirar dúvidas, pedir vídeos ou agendar uma visita ao equipamento, fale com a Conecta Ativos pelo WhatsApp do anúncio.",
+    ],
+    faq: [
+      {
+        pergunta: "O que é um monobloco de envase?",
+        resposta:
+          "É uma máquina que reúne em um só equipamento o enchimento e o fechamento das embalagens (e, em alguns modelos, o enxágue). Ocupa menos espaço e exige menos ajustes do que máquinas separadas.",
+      },
+      {
+        pergunta: "Que tipos de envasadora usada vocês anunciam?",
+        resposta:
+          "Monoblocos enchedora e tampadora, envasadoras isobáricas para refrigerante e cerveja, envasadoras para água, sucos e outros líquidos, além de rotuladoras, sopradoras, embaladoras e linhas completas de envase. Os anúncios disponíveis no momento aparecem nesta página.",
+      },
+      {
+        pergunta: "Como compro uma envasadora anunciada?",
+        resposta:
+          "Abra o anúncio e clique em falar no WhatsApp. A Conecta Ativos responde dúvidas técnicas, envia mais fotos e vídeos e organiza a visita e a negociação.",
+      },
+      {
+        pergunta: "Posso anunciar minha envasadora usada?",
+        resposta:
+          "Sim. Use o botão “Quero vender meu equipamento” no site e envie as informações da máquina.",
+      },
+    ],
+  },
+};
+
+export const THEME_INFO: Record<Tema, { slug: string; descricao: string }> = {
+  "Envase e Embalagem": { slug: "envase-e-embalagem", descricao: "Envasadoras, linhas de envase, rotuladoras e máquinas de embalagem industriais usadas à venda em todo o Brasil." },
+  "Equipamentos para Doces": { slug: "equipamentos-para-doces", descricao: "Tachos, misturadores, dosadoras e equipamentos usados para produção de doces, à venda em todo o Brasil." },
+  "Tanques e Equipamentos de Processo": { slug: "tanques-e-equipamentos-de-processo", descricao: "Tanques inox, reatores, misturadores e equipamentos de processo industriais usados à venda em todo o Brasil." },
+  "Usinagem e Ferramentaria": { slug: "usinagem-e-ferramentaria", descricao: "Fresadoras, tornos, prensas, retíficas, eletroerosão e máquinas de ferramentaria e usinagem usadas à venda em todo o Brasil." },
+  "Outros equipamentos": { slug: "outros-equipamentos", descricao: "Outras máquinas e equipamentos industriais usados à venda em todo o Brasil." },
+  "Fábricas e Complexos Industriais": { slug: "fabricas-e-complexos-industriais", descricao: "Fábricas e complexos industriais completos, plantas e estruturas inteiras à venda em todo o Brasil, com máquinas e linhas de produção." },
+};

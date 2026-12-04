@@ -1,0 +1,28 @@
+import { queryOptions, useQuery } from "@tanstack/react-query";
+import type { Equipment } from "@/data/equipment";
+import { themeCatalogParams, latestThemeItems, type ThemeCount } from "@/lib/themes";
+
+export const themeCountsOptions = queryOptions({
+  queryKey: ["catalogo-tags"],
+  queryFn: async (): Promise<{ setores: ThemeCount[]; categorias: ThemeCount[]; total: number }> => {
+    const response = await fetch("/api/public/catalogo-setores");
+    if (!response.ok) throw new Error("Temas indisponíveis");
+    return response.json();
+  },
+  staleTime: 5 * 60 * 1000,
+});
+
+export function useThemeCounts() { return useQuery(themeCountsOptions); }
+
+export function useThemeEquipment(nome: string) {
+  return useQuery({
+    queryKey: ["home-tema", nome],
+    queryFn: async (): Promise<Equipment[]> => {
+      const response = await fetch(`/api/public/catalogo?${themeCatalogParams(nome)}`);
+      if (!response.ok) throw new Error("Equipamentos indisponíveis");
+      const result = await response.json() as { itens: Equipment[] };
+      return latestThemeItems(result.itens);
+    },
+    staleTime: 60 * 1000,
+  });
+}

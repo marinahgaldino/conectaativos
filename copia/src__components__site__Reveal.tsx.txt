@@ -1,0 +1,32 @@
+import type { ReactNode } from "react";
+
+import { useReveal } from "@/hooks/use-reveal";
+import { cn } from "@/lib/utils";
+
+/** Fade-in discreto (200–250ms) quando o bloco entra na viewport. */
+export function Reveal({
+  children,
+  className,
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const { ref, visible } = useReveal();
+
+  return (
+    <div
+      ref={ref}
+      style={{
+        opacity: visible ? 1 : 0,
+        transform: visible ? "none" : "translateY(12px)",
+        transition: "opacity 240ms ease-out, transform 240ms ease-out",
+        transitionDelay: delay ? `${delay}ms` : undefined,
+      }}
+      className={cn("min-w-0", className)}
+    >
+      {children}
+    </div>
+  );
+}

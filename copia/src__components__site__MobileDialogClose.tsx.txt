@@ -1,0 +1,31 @@
+import { X } from "lucide-react";
+
+import { DialogClose } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+/**
+ * Faixa fixa no topo das janelas no celular: um espaço reservado só para o
+ * botão X, para ele nunca cobrir o conteúdo. O conteúdo começa abaixo dela
+ * (o gap do DialogContent dá os ~16 px de respiro). No computador o X
+ * padrão continua no canto.
+ *
+ * `bleed`: na janela de detalhes (largura total) a faixa vai até as bordas
+ * da tela; nas janelas menores ela fica dentro do cartão.
+ */
+export function MobileDialogClose({ bleed = false }: { bleed?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex justify-end pt-[calc(12px+env(safe-area-inset-top))] md:hidden",
+        bleed && "-mx-5 px-1",
+      )}
+    >
+      <DialogClose
+        aria-label="Fechar"
+        className="flex h-11 w-11 items-center justify-center rounded-full bg-background/85 text-graphite shadow-md backdrop-blur"
+      >
+        <X className="h-5 w-5" />
+      </DialogClose>
+    </div>
+  );
+}

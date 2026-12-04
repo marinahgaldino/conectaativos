@@ -1,0 +1,92 @@
+import { Suspense, lazy, useState } from "react";
+import { Link } from "@tanstack/react-router";
+
+import heroBgUrl from "@/assets/hero-industrial-ai.webp";
+import { Reveal } from "@/components/site/Reveal";
+import { Button } from "@/components/ui/button";
+
+const SellRequestDialog = lazy(() =>
+  import("@/components/site/SellRequestDialog").then((m) => ({ default: m.SellRequestDialog })),
+);
+
+export function Hero() {
+  const [venderAberto, setVenderAberto] = useState(false);
+
+  return (
+    <section id="top" className="pt-16 md:pt-[106px] lg:pt-[110px]">
+      <div className="site-container py-4 lg:py-10">
+        <Reveal className="min-w-0">
+          <div className="relative flex flex-col overflow-hidden rounded-[28px] bg-surface shadow-soft lg:max-h-[520px] lg:flex-row lg:items-center">
+            {/* Mobile: imagem esfumaçada como fundo do texto (economiza altura) */}
+            <div className="absolute inset-0 lg:hidden">
+              <img
+                src={heroBgUrl}
+                alt=""
+                aria-hidden="true"
+                width={1792}
+                height={1024}
+                decoding="async"
+                className="h-full w-full scale-105 object-cover blur-[2px]"
+                fetchPriority="high"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-surface via-surface/95 to-primary-deep/80" />
+            </div>
+
+            {/* Texto — 55% desktop / 100% mobile */}
+            <div className="relative z-10 flex flex-col justify-center px-5 py-6 sm:px-8 sm:py-8 lg:w-[55%] lg:px-12 lg:py-10 xl:px-16">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-deep sm:text-xs lg:text-primary">
+                Marketplace de ativos industriais
+              </span>
+
+              <h1 className="mt-1 text-[28px] font-semibold leading-[1.08] tracking-[-0.01em] text-graphite [hyphens:none] sm:text-[34px] lg:mt-2 lg:text-[40px] xl:text-[56px]">
+                Conectamos o seu equipamento ao potencial comprador.
+              </h1>
+
+              <p className="mt-1 max-w-md text-[13px] leading-relaxed text-metal sm:text-base lg:mt-2 lg:text-lg">
+                Compra, venda e intermediação de ativos industriais para empresas de todo o Brasil.
+              </p>
+
+              <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:mt-5 lg:gap-3">
+                <Button
+                  className="h-11 rounded-2xl px-4 text-sm font-semibold transition-transform duration-200 active:scale-[0.98] sm:h-12 sm:px-6 lg:h-[52px] lg:text-base"
+                  onClick={() => setVenderAberto(true)}
+                >
+                  Quero vender meu equipamento
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-11 rounded-2xl border-border bg-surface px-4 text-sm font-semibold text-graphite transition-transform duration-200 hover:bg-primary-soft hover:text-primary-deep active:scale-[0.98] sm:h-12 sm:px-6 lg:h-[52px] lg:text-base"
+                  asChild
+                >
+                  <Link to="/marketplace">Explorar equipamentos</Link>
+                </Button>
+              </div>
+            </div>
+
+            {/* Imagem — só no desktop */}
+            <div className="relative hidden lg:block lg:h-auto lg:w-[45%] lg:flex-1 lg:self-stretch">
+              <div className="absolute inset-0 z-10 bg-gradient-to-r from-surface via-primary-deep/35 to-transparent lg:w-24" />
+              <img
+                src={heroBgUrl}
+                alt="Vista aérea de uma planta industrial moderna com tanques, silos e tubulações"
+                width={1792}
+                height={1024}
+                decoding="async"
+                className="h-full w-full object-cover lg:rounded-r-[28px]"
+                fetchPriority="high"
+              />
+              <div className="absolute inset-0 bg-graphite/25 mix-blend-multiply lg:rounded-r-[28px]" />
+            </div>
+          </div>
+        </Reveal>
+      </div>
+
+      {venderAberto && (
+        <Suspense fallback={null}>
+          <SellRequestDialog open={venderAberto} onOpenChange={setVenderAberto} />
+        </Suspense>
+      )}
+    </section>
+  );
+}
+
