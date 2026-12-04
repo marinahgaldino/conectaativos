@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId "br.ind.conectaativos.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode (System.getenv("BUILD_NUMBER") ?: "1").toInteger() + 1
+        versionCode = ((System.getenv("BUILD_NUMBER") ?: "1") as Integer) + 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
