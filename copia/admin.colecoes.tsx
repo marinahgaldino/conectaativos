@@ -629,7 +629,7 @@ function AdminColecoes() {
                     return (
                       <div
                         key={c.id}
-                        className="flex gap-4 rounded-3xl border border-border bg-surface p-4"
+                        className="flex min-w-0 gap-4 rounded-3xl border border-border bg-surface p-4"
                       >
                         {capa ? (
                           <img

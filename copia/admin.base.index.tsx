@@ -234,11 +234,11 @@ function BasePage() {
           const mostrarLetra = letra && letra !== letraAnterior;
           letraAnterior = letra || letraAnterior;
           return (
-            <li key={c.id}>
+            <li key={c.id} className="min-w-0">
               {mostrarLetra && <p className="px-4 pb-1 pt-3 text-xs font-bold text-primary">{letra}</p>}
               <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-surface px-4 py-3 transition-colors hover:border-primary lg:flex-row lg:items-center lg:gap-4">
                 <Link to="/admin/base/$id" params={{ id: c.id }} className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-4">
-                  <span className="flex w-[200px] shrink-0 flex-col">
+                  <span className="flex min-w-0 shrink-0 flex-col lg:w-[200px]">
                     <span className="truncate font-semibold text-graphite">{c.nome || c.empresa || "Sem nome"}</span>
                     {c.cargo && <span className="truncate text-xs text-metal">{c.cargo}</span>}
                   </span>
@@ -246,15 +246,15 @@ function BasePage() {
                     {c.nome ? c.empresa : ""}
                     {(c.cidade || c.estado) && <span className="text-metal"> · {[c.cidade, c.estado].filter(Boolean).join("/")}</span>}
                   </span>
-                  <span className="w-[160px] shrink-0">
+                  <span className="shrink-0 lg:w-[160px]">
                     {c.setor && (
                       <span className="inline-flex rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-medium text-primary-deep">{c.setor}</span>
                     )}
                   </span>
-                  <span className="w-[95px] shrink-0">
+                  <span className="shrink-0 lg:w-[95px]">
                     <Carteirinha c={c.carteira} />
                   </span>
-                  <span className="flex w-[250px] shrink-0 flex-wrap gap-1">
+                  <span className="flex min-w-0 shrink-0 flex-wrap gap-1 lg:w-[250px]">
                     {c.contatoChave && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-graphite px-2.5 py-0.5 text-xs font-medium text-white">
                         <KeyRound className="h-3 w-3" /> Contato-chave
