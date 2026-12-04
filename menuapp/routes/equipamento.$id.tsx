@@ -6,11 +6,12 @@ import { EquipmentDetailsContent } from "@/components/site/EquipmentDetailsDialo
 import { Footer } from "@/components/site/Footer";
 import { Navbar } from "@/components/site/Navbar";
 import { fabricanteInformado, formatLocation, tituloAnuncio } from "@/data/equipment";
-import { getPublicEquipment } from "@/lib/equipments.functions";
 import { temaDoAnuncio } from "@/lib/themes";
 import { precoEmPromocao } from "@/lib/promocao";
 import { equipmentLink, equipmentLinkParam } from "@/lib/equipment-link";
 import { getProjetoDoEquipamento } from "@/lib/colecoes.functions";
+import { buscarEquipamento } from "@/lib/equipamento-cache";
+import { useQuery } from "@tanstack/react-query";
 
 const SITE_URL = "https://conectaativos.ind.br";
 
@@ -28,12 +29,11 @@ const disponibilidade = {
 
 export const Route = createFileRoute("/equipamento/$id")({
   loader: async ({ params }) => {
-    const result = await getPublicEquipment({ data: { id: params.id } });
+    const result = await buscarEquipamento(params.id);
     if (!result) throw notFound();
     const canonical = equipmentLinkParam(result.equipment);
     if (params.id !== canonical) throw redirect({ to: "/equipamento/$id", params: { id: canonical }, statusCode: 301 });
-    const projeto = await getProjetoDoEquipamento({ data: { id: result.equipment.id } }).catch(() => null);
-    return { ...result, projeto };
+    return result;
   },
   head: ({ params, loaderData }) => {
     if (!loaderData) {
@@ -123,7 +123,13 @@ export const Route = createFileRoute("/equipamento/$id")({
 });
 
 function EquipamentoPage() {
-  const { equipment, descricao, projeto } = Route.useLoaderData();
+  const { equipment, descricao } = Route.useLoaderData();
+  // Projeto do anúncio: busca depois que a página já apareceu (não atrasa a abertura).
+  const { data: projeto } = useQuery({
+    queryKey: ["projeto-do-equipamento", equipment.id],
+    queryFn: () => getProjetoDoEquipamento({ data: { id: equipment.id } }),
+    staleTime: 5 * 60 * 1000,
+  });
   return (
     <div className="min-w-0 overflow-x-hidden bg-background">
       <Navbar />

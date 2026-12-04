@@ -14,6 +14,7 @@ import { getPublicEquipment } from "@/lib/equipments.functions";
 import { cn } from "@/lib/utils";
 import { useAppNativo } from "@/lib/app-nativo";
 import { equipmentLinkParam } from "@/lib/equipment-link";
+import { buscarEquipamento } from "@/lib/equipamento-cache";
 
 export function EquipmentCard({ equipment }: { equipment: Equipment }) {
   const { isFavorite, toggle } = useFavorites();
@@ -28,6 +29,10 @@ export function EquipmentCard({ equipment }: { equipment: Equipment }) {
       return;
     }
     setDetailsOpen(true);
+  };
+  // No app: começa a buscar o anúncio assim que o dedo encosta (abre mais rápido).
+  const adiantar = () => {
+    if (noApp) void buscarEquipamento(equipmentLinkParam(equipment)).catch(() => {});
   };
 
   // No catálogo (/marketplace) o cartão chega só com a capa: ao abrir os
@@ -49,6 +54,7 @@ export function EquipmentCard({ equipment }: { equipment: Equipment }) {
         <button
           type="button"
           onClick={abrirDetalhes}
+          onPointerDown={adiantar}
           aria-label={`Ver detalhes de ${equipment.titulo}`}
           className="block h-full w-full cursor-pointer"
         >
@@ -159,6 +165,7 @@ export function EquipmentCard({ equipment }: { equipment: Equipment }) {
         <Button
           variant="outline"
           onClick={abrirDetalhes}
+          onPointerDown={adiantar}
           className="mt-4 h-11 w-full rounded-2xl border-border transition-transform max-md:mt-auto max-md:h-[30px] max-md:rounded-xl max-md:text-xs max-md:shadow-none duration-200 hover:bg-primary-soft hover:text-primary-deep active:scale-[0.98]"
         >
           Ver detalhes
