@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Conecta Ativos</string>
+    <string name="title_activity_main">Conecta Ativos</string>
+    <string name="package_name">br.ind.conectaativos.app</string>
+    <string name="custom_url_scheme">br.ind.conectaativos.app</string>
+</resources>
