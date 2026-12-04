@@ -11,13 +11,15 @@ let package = Package(
             targets: ["CapApp-SPM"])
     ],
     dependencies: [
-        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios")
+        .package(name: "capacitor-ios", path: "../../../node_modules/@capacitor/ios"),
+        .package(name: "CapacitorCommunitySpeechRecognition", path: "../../../node_modules/@capacitor-community/speech-recognition")
     ],
     targets: [
         .target(
             name: "CapApp-SPM",
             dependencies: [
-                .product(name: "Capacitor", package: "capacitor-ios")
+                .product(name: "Capacitor", package: "capacitor-ios"),
+                .product(name: "CapacitorCommunitySpeechRecognition", package: "CapacitorCommunitySpeechRecognition")
             ]
         )
     ]

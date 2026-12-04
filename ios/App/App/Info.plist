@@ -50,6 +50,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>A câmera é usada para fotografar os equipamentos e a plaqueta de identificação no inventário.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>O app transforma o que você fala em texto para descrever os itens do inventário.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O microfone é usado para gravar a descrição falada de cada equipamento no inventário.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
