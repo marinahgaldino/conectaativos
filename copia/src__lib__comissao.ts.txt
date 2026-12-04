@@ -1,0 +1,30 @@
+/** Cálculo de comissão (só admin). Valores em reais; percentuais aceitam vírgula. */
+export function lerPercentual(texto: string | null | undefined): number | null {
+  const limpo = String(texto ?? "").trim().replace(/%$/, "").trim().replace(",", ".");
+  if (!limpo || !/^\d+(?:\.\d+)?$/.test(limpo)) return null;
+  const v = Number(limpo);
+  return Number.isFinite(v) ? v : null;
+}
+
+export function formatarPercentual(v: number): string {
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+}
+
+/** Preço no site = valor × (1 + pct/100), arredondado para cima no real inteiro. */
+export function precoComComissao(valorCliente: number, pct: number): number {
+  const bruto = valorCliente * (1 + pct / 100);
+  return Math.ceil(Math.round(bruto * 100) / 100);
+}
+
+/** Sugestões: inteiro, múltiplo de 100 acima e de 1.000 acima, sem repetir. */
+export function sugestoesArredondamento(preco: number): number[] {
+  const inteiro = Math.ceil(preco);
+  return [...new Set([inteiro, Math.ceil(inteiro / 100) * 100, Math.ceil(inteiro / 1000) * 1000])];
+}
+
+/** Ganho sobre o preço final; percentual relativo ao valor do cliente. */
+export function ganhoComissao(preco: number | null | undefined, valorCliente: number | null | undefined) {
+  if (preco == null || valorCliente == null || valorCliente <= 0) return null;
+  const valor = preco - valorCliente;
+  return { valor, pct: (valor / valorCliente) * 100 };
+}
