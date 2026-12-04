@@ -1,0 +1,33 @@
+import { useCallback, useSyncExternalStore } from "react";
+
+/**
+ * Store local de favoritos (sem backend). Ao ligar o Lovable Cloud, basta
+ * sincronizar este store com a tabela de favoritos — a UI não muda.
+ */
+let favorites: string[] = [];
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const getSnapshot = () => favorites;
+const getServerSnapshot = () => favorites;
+
+export function useFavorites() {
+  const list = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  const toggle = useCallback((id: string) => {
+    favorites = favorites.includes(id) ? favorites.filter((f) => f !== id) : [...favorites, id];
+    emit();
+  }, []);
+
+  const isFavorite = useCallback((id: string) => list.includes(id), [list]);
+
+  return { favorites: list, count: list.length, toggle, isFavorite };
+}

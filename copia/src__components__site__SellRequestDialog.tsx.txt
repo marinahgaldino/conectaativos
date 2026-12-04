@@ -1,0 +1,257 @@
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+
+import { PhotoUploader, type UploadedPhoto } from "@/components/admin/PhotoUploader";
+import { MobileDialogClose } from "@/components/site/MobileDialogClose";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { categories } from "@/data/equipment";
+import { maskPhone } from "@/lib/lead-form";
+import { createSellRequest } from "@/lib/sell-requests.functions";
+
+type Campos = {
+  nome: string;
+  email: string;
+  telefone: string;
+  empresa: string;
+  categoria: string;
+  descricao: string;
+};
+
+const VAZIO: Campos = {
+  nome: "",
+  email: "",
+  telefone: "",
+  empresa: "",
+  categoria: "",
+  descricao: "",
+};
+
+function fileParaBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Não foi possível ler a foto."));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function SellRequestDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const enviar = useServerFn(createSellRequest);
+  const [campos, setCampos] = useState<Campos>(VAZIO);
+  const [fotos, setFotos] = useState<UploadedPhoto[]>([]);
+  const [capa, setCapa] = useState<string | null>(null);
+  const [erros, setErros] = useState<Partial<Record<keyof Campos, string>>>({});
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+
+  function set<K extends keyof Campos>(campo: K, valor: string) {
+    setCampos((atual) => ({ ...atual, [campo]: valor }));
+    setErros((atual) => ({ ...atual, [campo]: undefined }));
+  }
+
+  function validar(): boolean {
+    const novos: Partial<Record<keyof Campos, string>> = {};
+    if (campos.nome.trim().split(/\s+/).length < 2) novos.nome = "Informe seu nome completo.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(campos.email.trim())) novos.email = "Informe um e-mail válido.";
+    if (campos.telefone.replace(/\D/g, "").length < 10) novos.telefone = "Informe o telefone com DDD.";
+    if (!campos.categoria) novos.categoria = "Escolha a categoria.";
+    if (campos.descricao.trim().length < 10) novos.descricao = "Conte um pouco sobre o equipamento.";
+    setErros(novos);
+    return Object.keys(novos).length === 0;
+  }
+
+  async function submeter(e: React.FormEvent) {
+    e.preventDefault();
+    if (!validar()) return;
+
+    setEnviando(true);
+    try {
+      const ordenadas = capa ? [...fotos].sort((a) => (a.id === capa ? -1 : 0)) : fotos;
+      const payloadFotos = await Promise.all(
+        ordenadas
+          .filter((f) => f.file)
+          .slice(0, 8)
+          .map(async (f) => ({
+            nome: f.name,
+            tipo: f.file!.type || "image/webp",
+            base64: await fileParaBase64(f.file!),
+          })),
+      );
+
+      await enviar({
+        data: {
+          nome: campos.nome.trim(),
+          email: campos.email.trim(),
+          telefone: campos.telefone.trim(),
+          empresa: campos.empresa.trim(),
+          categoria: campos.categoria,
+          descricao: campos.descricao.trim(),
+          fotos: payloadFotos,
+        },
+      });
+
+      setEnviado(true);
+      setCampos(VAZIO);
+      setFotos([]);
+      setCapa(null);
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível enviar agora. Tente novamente.");
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  function fechar(valor: boolean) {
+    onOpenChange(valor);
+    if (!valor) setEnviado(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={fechar}>
+      <DialogContent
+        closeClassName="hidden md:block"
+        className="max-h-[88vh] max-w-2xl overflow-x-hidden overflow-y-auto rounded-3xl px-5 pb-[calc(32px+env(safe-area-inset-bottom))] pt-0 sm:px-7 sm:pb-10 sm:pt-14"
+      >
+        <MobileDialogClose />
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-xl font-semibold text-graphite">
+            Quero vender meu equipamento
+          </DialogTitle>
+          <DialogDescription className="text-sm text-metal">
+            Preencha os dados abaixo. Nossa equipe avalia o equipamento e entra em contato com você.
+          </DialogDescription>
+        </DialogHeader>
+
+        {enviado ? (
+          <div className="mt-4 rounded-3xl border border-border bg-surface p-6 text-center">
+            <p className="text-base font-semibold text-graphite">
+              Recebemos seu equipamento, entraremos em contato.
+            </p>
+            <p className="mt-2 text-sm text-metal">
+              Se preferir falar agora, chame no WhatsApp (19) 99224-5656.
+            </p>
+            <Button className="mt-5 h-11 rounded-2xl px-6" onClick={() => fechar(false)}>
+              Fechar
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={submeter} className="mt-2 min-w-0 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <Label htmlFor="sr-nome">Nome completo *</Label>
+                <Input
+                  id="sr-nome"
+                  value={campos.nome}
+                  onChange={(e) => set("nome", e.target.value)}
+                  className="mt-1.5 h-11 rounded-2xl"
+                  autoComplete="name"
+                />
+                {erros.nome && <p className="mt-1 text-xs text-destructive">{erros.nome}</p>}
+              </div>
+              <div className="min-w-0">
+                <Label htmlFor="sr-email">E-mail *</Label>
+                <Input
+                  id="sr-email"
+                  type="email"
+                  value={campos.email}
+                  onChange={(e) => set("email", e.target.value)}
+                  className="mt-1.5 h-11 rounded-2xl"
+                  autoComplete="email"
+                />
+                {erros.email && <p className="mt-1 text-xs text-destructive">{erros.email}</p>}
+              </div>
+              <div className="min-w-0">
+                <Label htmlFor="sr-telefone">Telefone / WhatsApp *</Label>
+                <Input
+                  id="sr-telefone"
+                  inputMode="tel"
+                  value={campos.telefone}
+                  onChange={(e) => set("telefone", maskPhone(e.target.value))}
+                  className="mt-1.5 h-11 rounded-2xl"
+                  autoComplete="tel"
+                />
+                {erros.telefone && <p className="mt-1 text-xs text-destructive">{erros.telefone}</p>}
+              </div>
+              <div className="min-w-0">
+                <Label htmlFor="sr-empresa">Empresa</Label>
+                <Input
+                  id="sr-empresa"
+                  value={campos.empresa}
+                  onChange={(e) => set("empresa", e.target.value)}
+                  className="mt-1.5 h-11 rounded-2xl"
+                  autoComplete="organization"
+                />
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="sr-categoria">Categoria do equipamento *</Label>
+              <select
+                id="sr-categoria"
+                value={campos.categoria}
+                onChange={(e) => set("categoria", e.target.value)}
+                className="mt-1.5 h-11 w-full rounded-2xl border border-border bg-surface px-3 text-sm text-graphite"
+              >
+                <option value="">Selecione...</option>
+                {categories.map((c) => (
+                  <option key={c.slug} value={c.nome}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+              {erros.categoria && <p className="mt-1 text-xs text-destructive">{erros.categoria}</p>}
+            </div>
+
+            <div className="min-w-0">
+              <Label htmlFor="sr-descricao">Descrição do equipamento *</Label>
+              <Textarea
+                id="sr-descricao"
+                value={campos.descricao}
+                onChange={(e) => set("descricao", e.target.value)}
+                rows={4}
+                placeholder="Fabricante, modelo, ano, estado de conservação, localização..."
+                className="mt-1.5 rounded-2xl"
+              />
+              {erros.descricao && <p className="mt-1 text-xs text-destructive">{erros.descricao}</p>}
+            </div>
+
+            <div className="min-w-0">
+              <Label>Fotos do equipamento</Label>
+              <div className="mt-1.5">
+                <PhotoUploader photos={fotos} onChange={setFotos} coverId={capa} onCoverChange={setCapa} />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-2xl px-5"
+                onClick={() => fechar(false)}
+                disabled={enviando}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" className="h-11 rounded-2xl px-6 font-semibold" disabled={enviando}>
+                {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {enviando ? "Enviando..." : "Enviar equipamento"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

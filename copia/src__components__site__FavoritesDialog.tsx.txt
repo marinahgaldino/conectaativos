@@ -1,0 +1,80 @@
+import * as React from "react";
+
+import { EquipmentCard } from "@/components/site/EquipmentCard";
+import { MobileDialogClose } from "@/components/site/MobileDialogClose";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { equipments as initialEquipments, type Equipment } from "@/data/equipment";
+import { useFavorites } from "@/lib/favorites";
+
+export function FavoritesDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { favorites } = useFavorites();
+  const [todos, setTodos] = React.useState<Equipment[]>(initialEquipments);
+
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    (async () => {
+      try {
+        const response = await fetch("/api/public/equipments");
+        if (!response.ok) throw new Error(`Catálogo indisponível (${response.status})`);
+        const published = (await response.json()) as Equipment[];
+        if (active) setTodos(published);
+      } catch (error) {
+        console.error("Não foi possível carregar os equipamentos favoritados", error);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const favoritos = React.useMemo(
+    () => todos.filter((item) => favorites.includes(item.id)),
+    [todos, favorites],
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        closeClassName="hidden md:block"
+        className="max-h-[85vh] w-[92vw] max-w-3xl gap-4 overflow-x-hidden overflow-y-auto rounded-3xl px-5 pb-[calc(32px+env(safe-area-inset-bottom))] pt-0 sm:px-6 sm:pb-10 sm:pt-14"
+      >
+        <MobileDialogClose />
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-lg font-semibold text-graphite">Favoritos</DialogTitle>
+          <DialogDescription className="text-sm text-metal">
+            {favoritos.length > 0
+              ? `${favoritos.length} equipamento${favoritos.length > 1 ? "s" : ""} salvo${favoritos.length > 1 ? "s" : ""}.`
+              : "Salve equipamentos para consultar depois."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {favoritos.length === 0 ? (
+          <p className="rounded-3xl border border-dashed border-border bg-background p-8 text-center text-sm text-metal">
+            Você ainda não favoritou nenhum equipamento.
+          </p>
+        ) : (
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+            {favoritos.map((equipment) => (
+              <EquipmentCard key={equipment.id} equipment={equipment} />
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

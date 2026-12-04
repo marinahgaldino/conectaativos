@@ -1,0 +1,89 @@
+import {
+  ArrowRight,
+  Cog,
+  Container,
+  Droplets,
+  Factory,
+  Fan,
+  Flame,
+  Gauge,
+  Package,
+  Settings2,
+  Zap,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+
+import { Reveal } from "@/components/site/Reveal";
+import { Button } from "@/components/ui/button";
+import { categories, type Category } from "@/data/equipment";
+
+const icons: Record<Category["icone"], LucideIcon> = {
+  motor: Cog,
+  bomba: Droplets,
+  redutor: Settings2,
+  compressor: Fan,
+  gerador: Zap,
+  caldeira: Flame,
+  transformador: Gauge,
+  tanque: Container,
+  linha: Factory,
+  outro: Package,
+};
+
+export function Categories() {
+  return (
+    <section id="categorias" className="section-gap">
+      <div className="site-container min-w-0">
+        <Reveal className="flex min-w-0 items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-[20px] font-semibold tracking-[-0.01em] text-graphite lg:text-[34px]">
+              Categorias populares
+            </h2>
+            <p className="mt-1 text-sm text-metal lg:text-base">Encontre o ativo certo em poucos toques.</p>
+          </div>
+          <Button
+            variant="ghost"
+            className="hidden shrink-0 text-primary hover:bg-primary-soft md:inline-flex"
+          >
+            Ver todas
+            <ArrowRight className="ml-1 h-4 w-4 shrink-0" />
+          </Button>
+        </Reveal>
+
+        {/* Mobile: carrossel horizontal com snap. Tablet: 4 col. Desktop: 6 col. */}
+        <Reveal
+          delay={60}
+          className="no-scrollbar edge-bleed mt-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 md:mt-6 md:grid md:snap-none md:grid-cols-[repeat(4,minmax(0,1fr))] md:overflow-visible md:mx-0 md:px-0 md:pb-0 lg:mt-8 lg:grid-cols-[repeat(6,minmax(0,1fr))] lg:gap-4"
+        >
+          {categories.map((cat) => {
+            const Icon = icons[cat.icone];
+            return (
+              <button
+                key={cat.slug}
+                type="button"
+                className="group flex h-[92px] w-[140px] shrink-0 snap-start flex-col items-start justify-between rounded-[20px] border border-border bg-surface p-3 text-left transition-all duration-200 active:scale-[0.99] md:h-auto md:w-auto md:min-w-0 md:gap-3 md:p-4 md:hover:-translate-y-0.5 md:hover:border-primary/30 md:hover:bg-primary-soft"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary-soft transition-colors duration-200 md:h-10 md:w-10 md:group-hover:bg-surface">
+                  <Icon className="h-4 w-4 shrink-0 text-primary md:h-5 md:w-5" strokeWidth={1.6} />
+                </span>
+                <span className="min-w-0 text-[13px] font-medium leading-tight text-graphite md:text-sm">
+                  {cat.nome}
+                </span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            className="flex h-[92px] w-[140px] shrink-0 snap-start flex-col items-start justify-between rounded-[20px] border border-primary/25 bg-primary-soft p-3 text-left transition-transform duration-200 active:scale-[0.99] md:hidden"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface">
+              <ArrowRight className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.8} />
+            </span>
+            <span className="text-[13px] font-medium leading-tight text-primary-deep">Ver todas</span>
+          </button>
+        </Reveal>
+      </div>
+    </section>
+  );
+}

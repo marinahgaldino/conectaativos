@@ -1,0 +1,50 @@
+import { Suspense, lazy, useState } from "react";
+import { ArrowRight, Wrench } from "lucide-react";
+
+import { Reveal } from "@/components/site/Reveal";
+import { Button } from "@/components/ui/button";
+
+const SellRequestDialog = lazy(() =>
+  import("@/components/site/SellRequestDialog").then((m) => ({ default: m.SellRequestDialog })),
+);
+
+export function SellerCTA() {
+  const [aberto, setAberto] = useState(false);
+
+  return (
+    <section id="vender" className="section-gap pt-0 lg:pt-0">
+      <div className="site-container">
+        <Reveal>
+          <div className="flex min-w-0 flex-col gap-4 rounded-3xl bg-gradient-to-br from-graphite via-graphite to-primary-deep p-5 md:flex-row md:items-center md:justify-between md:gap-8 md:p-8 lg:p-10">
+            <div className="flex min-w-0 items-start gap-4">
+              <span className="hidden h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/10 sm:grid">
+                <Wrench className="h-5 w-5 shrink-0 text-graphite-foreground" strokeWidth={1.6} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold text-graphite-foreground lg:text-2xl">
+                  Venda seu equipamento com especialistas.
+                </h2>
+                <p className="mt-2 max-w-xl text-sm text-graphite-foreground/70">
+                  Avaliação técnica, anúncio verificado e compradores qualificados do início ao fim.
+                </p>
+              </div>
+            </div>
+            <Button
+              className="h-12 w-full shrink-0 rounded-2xl px-6 text-sm font-semibold lg:h-[52px] md:w-auto"
+              onClick={() => setAberto(true)}
+            >
+              Quero anunciar
+              <ArrowRight className="ml-1 h-4 w-4 shrink-0" />
+            </Button>
+          </div>
+        </Reveal>
+      </div>
+
+      {aberto && (
+        <Suspense fallback={null}>
+          <SellRequestDialog open={aberto} onOpenChange={setAberto} />
+        </Suspense>
+      )}
+    </section>
+  );
+}

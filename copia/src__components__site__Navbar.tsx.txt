@@ -1,0 +1,206 @@
+import * as React from "react";
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ChevronDown, Heart, Instagram, Menu, MessageCircle } from "lucide-react";
+
+import { Logo } from "@/components/site/Logo";
+import { DesktopThemeNavigation } from "@/components/site/ThemeNavigation";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useFavorites } from "@/lib/favorites";
+import { CONTATO } from "@/data/equipment";
+
+const FavoritesDialog = React.lazy(() =>
+  import("@/components/site/FavoritesDialog").then((module) => ({
+    default: module.FavoritesDialog,
+  })),
+);
+
+const links = [
+  { label: "Home", to: "/" as const, ativo: true },
+  { label: "Marketplace", to: "/marketplace" as const, ativo: false },
+];
+
+const contatos = [
+  {
+    label: "WhatsApp",
+    detalhe: CONTATO.whatsappLabel,
+    href: CONTATO.whatsappUrl,
+    Icon: MessageCircle,
+  },
+  {
+    label: "Instagram",
+    detalhe: CONTATO.instagramLabel,
+    href: CONTATO.instagramUrl,
+    Icon: Instagram,
+  },
+];
+
+export function Navbar() {
+  const { count } = useFavorites();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [favoritesOpen, setFavoritesOpen] = useState(false);
+  return (
+    <header className="fixed inset-x-0 top-0 z-50 bg-header/90 backdrop-blur-xl">
+      <div className="metal-surface">
+        <div className="site-container flex h-16 min-w-0 items-center gap-3 lg:h-[68px] lg:gap-6">
+          <Link to="/" className="flex min-h-11 min-w-0 shrink-0 items-center">
+            <Logo className="[&_img]:h-[26px] lg:[&_img]:h-[34px]" />
+          </Link>
+
+          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">
+            {links.map((link) => (
+              <Link
+                key={link.label}
+                to={link.to}
+                className={
+                  link.ativo
+                    ? "relative shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-semibold uppercase tracking-[0.1em] text-graphite-foreground transition-colors duration-200 after:absolute after:inset-x-3.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-primary hover:bg-white/[0.07]"
+                    : "shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.1em] text-graphite-foreground/60 transition-colors duration-200 hover:bg-white/[0.07] hover:text-graphite-foreground"
+                }
+              >
+                {link.label}
+              </Link>
+            ))}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.1em] text-graphite-foreground/60 outline-none transition-colors duration-200 hover:bg-white/[0.07] hover:text-graphite-foreground data-[state=open]:bg-white/[0.07] data-[state=open]:text-graphite-foreground">
+                Contato
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform duration-200" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" sideOffset={10} className="w-60 rounded-2xl p-2">
+                {contatos.map(({ label, detalhe, href, Icon }) => (
+                  <DropdownMenuItem asChild key={label} className="rounded-xl p-0">
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex min-w-0 items-center gap-3 px-3 py-2.5"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{label}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{detalhe}</span>
+                      </span>
+                    </a>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </nav>
+
+          <div className="ml-auto flex shrink-0 items-center gap-1 lg:gap-2.5">
+            <button
+              type="button"
+              onClick={() => setFavoritesOpen(true)}
+              aria-label={`Favoritos (${count})`}
+              className="relative grid h-11 min-w-11 shrink-0 place-items-center rounded-full text-graphite-foreground/80 transition-colors duration-200 hover:bg-white/10 hover:text-graphite-foreground active:scale-[0.98] lg:flex lg:w-auto lg:gap-2 lg:px-3.5"
+            >
+              <Heart className="h-5 w-5 shrink-0" />
+              <span className="hidden text-[13px] font-medium uppercase tracking-[0.1em] lg:inline">
+                Favoritos
+              </span>
+              {count > 0 && (
+                <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground lg:static lg:right-auto lg:top-auto">
+                  {count}
+                </span>
+              )}
+            </button>
+
+            <Button asChild variant="outline" className="hidden h-10 shrink-0 rounded-xl border-white/20 bg-transparent px-4 text-sm text-graphite-foreground hover:bg-white/10 hover:text-graphite-foreground lg:inline-flex">
+              <Link to="/admin">Admin</Link>
+            </Button>
+
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Abrir menu"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-graphite-foreground/80 transition-colors duration-200 hover:bg-white/10 active:scale-[0.98] lg:hidden"
+                >
+                  <Menu className="h-5 w-5 shrink-0" />
+                </button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-[85vw] max-w-sm border-white/10 bg-header p-6">
+                <SheetTitle className="sr-only">Menu</SheetTitle>
+                <Logo className="mb-8 [&_img]:h-7" />
+                <nav className="flex min-w-0 flex-col gap-1">
+                  {links.map((link) => (
+                    <Link
+                      key={link.label}
+                      to={link.to}
+                      onClick={() => setMenuOpen(false)}
+                      className={
+                        link.ativo
+                          ? "flex min-h-12 items-center rounded-xl bg-white/[0.07] px-3 text-base font-semibold text-primary transition-colors duration-200 active:scale-[0.98]"
+                          : "flex min-h-12 items-center rounded-xl px-3 text-base font-medium text-graphite-foreground/80 transition-colors duration-200 hover:bg-white/10 hover:text-graphite-foreground active:scale-[0.98]"
+                      }
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setFavoritesOpen(true);
+                    }}
+                    className="flex min-h-12 items-center gap-2 rounded-xl px-3 text-left text-base font-medium text-graphite-foreground/80 transition-colors duration-200 hover:bg-white/10 hover:text-graphite-foreground active:scale-[0.98]"
+                  >
+                    <Heart className="h-4 w-4 shrink-0" />
+                    Favoritos {count > 0 ? `(${count})` : ""}
+                  </button>
+                </nav>
+
+                <div className="mt-6 border-t border-white/10 pt-5">
+                  <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-graphite-foreground/45">
+                    Contato
+                  </p>
+                  <div className="mt-2 flex flex-col gap-1">
+                    {contatos.map(({ label, detalhe, href, Icon }) => (
+                      <a
+                        key={label}
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 transition-colors duration-200 hover:bg-white/10 active:scale-[0.98]"
+                      >
+                        <Icon className="h-4 w-4 shrink-0 text-primary" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium text-graphite-foreground">{label}</span>
+                          <span className="block truncate text-xs text-graphite-foreground/55">{detalhe}</span>
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+
+                <Link
+                  to="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  className="mt-6 block rounded-xl px-3 py-2 text-center text-xs font-medium text-graphite-foreground/45 transition-colors duration-200 hover:text-graphite-foreground/70"
+                >
+                  Painel administrativo
+                </Link>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </div>
+      </div>
+      <div className="h-px w-full bg-primary/50" />
+      <DesktopThemeNavigation />
+
+      {favoritesOpen && (
+        <React.Suspense fallback={null}>
+          <FavoritesDialog open={favoritesOpen} onOpenChange={setFavoritesOpen} />
+        </React.Suspense>
+      )}
+    </header>
+  );
+}

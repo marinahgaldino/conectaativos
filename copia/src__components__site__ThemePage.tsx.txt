@@ -1,0 +1,90 @@
+import { Link } from "@tanstack/react-router";
+
+import { EquipmentCard } from "@/components/site/EquipmentCard";
+import { Footer } from "@/components/site/Footer";
+import { Navbar } from "@/components/site/Navbar";
+import type { Equipment } from "@/data/equipment";
+import { THEME_INFO, THEME_SEO, type Tema } from "@/lib/themes";
+import { equipmentLinkParam } from "@/lib/equipment-link";
+
+const SITE_URL = "https://conectaativos.ind.br";
+
+export function themeHead(tema: Tema, titulo?: string) {
+  const info = THEME_INFO[tema];
+  const seo = THEME_SEO[tema];
+  const url = `${SITE_URL}/${info.slug}`;
+  const title = seo?.titulo ?? titulo ?? `${tema} usados à venda | Conecta Ativos`;
+  const descricao = seo?.descricao ?? info.descricao;
+  const faq = seo?.faq.length
+    ? {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: seo.faq.map((f) => ({
+          "@type": "Question",
+          name: f.pergunta,
+          acceptedAnswer: { "@type": "Answer", text: f.resposta },
+        })),
+      }
+    : null;
+  return {
+    ...(faq ? { scripts: [{ type: "application/ld+json", children: JSON.stringify(faq) }] } : {}),
+    meta: [
+      { title },
+      { name: "description", content: descricao },
+      { property: "og:title", content: title },
+      { property: "og:description", content: descricao },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: url },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [{ rel: "canonical", href: url }],
+  };
+}
+
+export function ThemePage({ tema, equipments }: { tema: Tema; equipments: Equipment[] }) {
+  return (
+    <div className="min-w-0 overflow-x-hidden bg-background">
+      <Navbar />
+      <main className="site-container min-w-0 pb-12 pt-20 md:pt-[122px] lg:pt-[138px]">
+        <h1 className="text-2xl font-semibold text-graphite lg:text-[34px]">{THEME_SEO[tema]?.h1 ?? tema}</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-metal lg:text-base">{THEME_SEO[tema]?.descricao ?? THEME_INFO[tema].descricao}</p>
+        {equipments.length === 0 ? (
+          <p className="mt-8 text-sm text-metal">Nenhum anúncio publicado neste tema no momento.</p>
+        ) : (
+          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 lg:mt-8">
+            {equipments.map((item) => <EquipmentCard key={item.id} equipment={item} />)}
+          </div>
+        )}
+        <ul className="sr-only">
+          {equipments.map((item) => (
+            <li key={item.id}><Link to="/equipamento/$id" params={{ id: equipmentLinkParam(item) }}>{item.titulo}</Link></li>
+          ))}
+        </ul>
+        <Link to="/marketplace" search={{ setores: [] }} className="mt-8 inline-flex min-h-11 items-center text-sm font-semibold text-primary">
+          Ver todos os equipamentos →
+        </Link>
+        {THEME_SEO[tema] && (
+          <section className="mt-10 max-w-3xl border-t border-border pt-8">
+            {THEME_SEO[tema]!.texto.map((t) => (
+              <p key={t} className="mt-3 text-sm leading-6 text-metal">{t}</p>
+            ))}
+            <h2 className="mt-8 text-lg font-semibold text-graphite">Perguntas frequentes</h2>
+            <dl className="mt-3 space-y-4">
+              {THEME_SEO[tema]!.faq.map((f) => (
+                <div key={f.pergunta}>
+                  <dt className="text-sm font-semibold text-graphite">{f.pergunta}</dt>
+                  <dd className="mt-1 text-sm leading-6 text-metal">{f.resposta}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+export function ThemeError() {
+  return <div className="grid min-h-screen place-items-center px-5 text-center text-sm text-metal">Não foi possível carregar os equipamentos agora. Atualize a página.</div>;
+}
