@@ -1,0 +1,66 @@
+import type { Equipment } from "@/data/equipment";
+import { formatarPreco, formatarFaixaPreco } from "@/lib/preco";
+import { precoEmPromocao, textoPreco } from "@/lib/promocao";
+import { temPrecoReduzido, dataReducao } from "@/lib/preco-reduzido";
+
+export function equipmentPriceData(e: Equipment) {
+  return {
+    preco_min: e.preco?.min,
+    preco_max: e.preco?.max,
+    preco_promocional: e.precoPromocional,
+    preco_anterior: e.precoAnterior,
+    modo_preco: e.modoPreco,
+    sob_consulta: !e.preco && e.modoPreco !== "oferta",
+  };
+}
+export function EquipmentPrice({ equipment }: { equipment: Equipment }) {
+  const d = equipmentPriceData(equipment);
+  const promocional = precoEmPromocao(d);
+  if (temPrecoReduzido(d))
+    return (
+      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <del className="text-xs font-normal text-metal">
+          {formatarPreco(equipment.precoAnterior ?? 0)}
+        </del>
+        <span className="font-semibold text-price-reduced">
+          {formatarFaixaPreco(d.preco_min, d.preco_max)}
+        </span>
+      </span>
+    );
+  if (promocional == null) return <>{textoPreco(d)}</>;
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <del className="text-xs font-normal text-metal">
+        {formatarFaixaPreco(d.preco_min, d.preco_max)}
+      </del>
+      <span className="font-semibold text-primary">{formatarPreco(promocional)}</span>
+    </span>
+  );
+}
+export function PromotionBadge({ equipment }: { equipment: Equipment }) {
+  if (temPrecoReduzido(equipmentPriceData(equipment)))
+    return (
+      <span className="inline-flex items-center rounded-full bg-price-reduced px-2 py-1 text-[11px] font-medium text-price-reduced-foreground">
+        Preço reduzido
+      </span>
+    );
+  return precoEmPromocao(equipmentPriceData(equipment)) == null ? null : (
+    <span className="inline-flex items-center rounded-full bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground">
+      Promoção
+    </span>
+  );
+}
+export function ReducedPriceBlock({ equipment }: { equipment: Equipment }) {
+  if (!temPrecoReduzido(equipmentPriceData(equipment))) return null;
+  return (
+    <section className="space-y-2 border-y border-border py-4">
+      <h3 className="text-xs font-semibold text-price-reduced">PREÇO REDUZIDO</h3>
+      <div className="text-lg">
+        <EquipmentPrice equipment={equipment} />
+      </div>
+      {dataReducao(equipment.precoReduzidoEm) && (
+        <p className="text-xs text-metal">Reduzido em {dataReducao(equipment.precoReduzidoEm)}</p>
+      )}
+    </section>
+  );
+}
