@@ -1,0 +1,13 @@
+{
+  "name": "conecta-ativos-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "App Conecta Ativos (iPhone/Android) — abre o painel conectaativos.ind.br",
+  "scripts": { "sync": "cap sync" },
+  "dependencies": {
+    "@capacitor/core": "8.3.6",
+    "@capacitor/ios": "8.3.6",
+    "@capacitor/android": "8.3.6"
+  },
+  "devDependencies": { "@capacitor/cli": "8.3.6" }
+}

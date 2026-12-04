@@ -1,0 +1,21 @@
+{
+  "appId": "br.ind.conectaativos.app",
+  "appName": "Conecta Ativos",
+  "webDir": "www",
+  "server": {
+    "url": "https://conectaativos.ind.br/app",
+    "allowNavigation": [
+      "conectaativos.ind.br",
+      "*.conectaativos.ind.br",
+      "eflnbwhjxqxtakrywntw.supabase.co"
+    ]
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#1E2533",
+    "limitsNavigationsToAppBoundDomains": true
+  },
+  "android": {
+    "backgroundColor": "#1E2533"
+  }
+}

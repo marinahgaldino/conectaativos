@@ -1,0 +1,37 @@
+# Monta o app de iPhone do Conecta Ativos e envia para o TestFlight.
+workflows:
+  ios-testflight:
+    name: iPhone - TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Conecta Ativos
+    environment:
+      xcode: latest
+      node: 22
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: br.ind.conectaativos.app
+      vars:
+        APP_STORE_APPLE_ID: 6842885221
+    triggering:
+      events: []
+    scripts:
+      - name: Instalar dependências
+        script: npm ci
+      - name: Copiar configuração para o projeto iOS
+        script: npx cap sync ios
+      - name: Assinatura
+        script: xcode-project use-profiles
+      - name: Número da versão
+        script: |
+          ULTIMO=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          cd ios/App && agvtool new-version -all $((ULTIMO + 1))
+      - name: Montar o app
+        script: xcode-project build-ipa --project "ios/App/App.xcodeproj" --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
