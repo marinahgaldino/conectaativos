@@ -1,9 +1,10 @@
 """Gera o ícone do app (só o logo CA, opção 1) a partir do ícone A do site."""
-import sys, urllib.request, io
+import sys, os
 from PIL import Image, ImageDraw, ImageFilter
 
-URL = "https://conectaativos.ind.br/loja/icone-loja-opcao-a.png"
-src = Image.open(io.BytesIO(urllib.request.urlopen(URL).read())).convert("RGB").resize((1024, 1024))
+# Imagem de origem guardada no próprio repositório (o site bloqueia download por robô).
+ORIGEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icone-origem.png")
+src = Image.open(ORIGEM).convert("RGB").resize((1024, 1024))
 
 S = 1024
 # fundo escuro com luz suave no centro

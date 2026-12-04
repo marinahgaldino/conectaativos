@@ -21,6 +21,7 @@ workflows:
         script: npm ci
       - name: Ícone do app (só o logo)
         script: |
+          set -e
           mkdir -p assets
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 scripts/icone.py assets/icon-only.png
@@ -58,6 +59,7 @@ workflows:
         script: npm ci
       - name: Ícone do app (só o logo)
         script: |
+          set -e
           mkdir -p assets
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 scripts/icone.py assets/icon-only.png
