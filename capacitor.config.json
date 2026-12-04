@@ -3,7 +3,7 @@
   "appName": "Conecta Ativos",
   "webDir": "www",
   "server": {
-    "url": "https://conectaativos.ind.br/app",
+    "url": "https://conectaativos.ind.br",
     "allowNavigation": [
       "conectaativos.ind.br",
       "*.conectaativos.ind.br",
