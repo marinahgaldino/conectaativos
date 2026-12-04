@@ -18,11 +18,11 @@ android {
     }
     signingConfigs {
         release {
-            if (System.getenv("CM_KEYSTORE_PATH")) {
+            if (System.getenv("CM_KEYSTORE_PATH") && System.getenv("CM_KEYSTORE_PASSWORD") && System.getenv("CM_KEY_ALIAS")) {
                 storeFile file(System.getenv("CM_KEYSTORE_PATH"))
                 storePassword System.getenv("CM_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("CM_KEY_ALIAS")
-                keyPassword System.getenv("CM_KEY_PASSWORD")
+                keyPassword(System.getenv("CM_KEY_PASSWORD") ?: System.getenv("CM_KEYSTORE_PASSWORD"))
             }
         }
     }
