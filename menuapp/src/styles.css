@@ -1,0 +1,308 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+/* Só dentro do app do iPhone/Android (a classe é posta no <html> ao abrir). */
+@custom-variant app (&:where(.app-nativo, .app-nativo *));
+
+/*
+ * Conecta Ativos — Design System
+ *
+ * Paleta oficial:
+ *   Azul Principal  #2563EB
+ *   Azul Profundo   #143B7E
+ *   Grafite         #111827
+ *   Cinza Metálico  #374151
+ *   Fundo Claro     #F5F7FA
+ *   Branco          #FFFFFF
+ *   Verde Disponível #16A34A
+ *
+ * Regras: azul apenas em CTAs/links/destaques, grafite em navbar, footer e
+ * títulos, muito branco nas superfícies. Nunca amarelo.
+ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-price-reduced: var(--price-reduced);
+  --color-price-reduced-foreground: var(--price-reduced-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-deep: var(--primary-deep);
+  --color-primary-soft: var(--primary-soft);
+  --color-graphite: var(--graphite);
+  --color-graphite-foreground: var(--graphite-foreground);
+  --color-metal: var(--metal);
+  --color-header: var(--header);
+  --color-theme-bar: var(--theme-bar);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-duplicate-warning: var(--duplicate-warning);
+  --color-duplicate-warning-foreground: var(--duplicate-warning-foreground);
+  --color-duplicate-warning-border: var(--duplicate-warning-border);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --shadow-soft: 0 1px 2px oklch(0.129 0.042 264.695 / 0.04), 0 8px 24px oklch(0.129 0.042 264.695 / 0.06);
+  --shadow-lift: 0 2px 4px oklch(0.129 0.042 264.695 / 0.05), 0 18px 40px oklch(0.129 0.042 264.695 / 0.12);
+  --shadow-navbar: 0 1px 0 oklch(1 0 0 / 0.06);
+
+  --container-site: 1360px;
+}
+
+:root {
+  /* Canvas palette for the optional Industrial post style (independent of site theme). */
+  --studio-industrial-blue: #1675E8;
+  --studio-industrial-corner: #1675E8;
+  --studio-industrial-blue-secondary: #0756B8;
+  --studio-industrial-metal: #A7A9AD;
+  --studio-industrial-text: #ffffff;
+  --studio-industrial-dark: #101216;
+  --studio-industrial-top: #101216;
+  --studio-industrial-base: #20252D;
+  --studio-industrial-transparent: rgba(16, 18, 22, 0);
+  --studio-industrial-shadow: rgba(0, 0, 0, 0.45);
+  --radius: 1.25rem;
+
+  --background: oklch(0.9737 0.0039 247.86); /* #F5F7FA */
+  --foreground: oklch(0.2103 0.0359 264.66); /* #111827 grafite */
+  --surface: oklch(1 0 0);
+  --surface-foreground: oklch(0.2103 0.0359 264.66);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2103 0.0359 264.66);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2103 0.0359 264.66);
+
+  --primary: oklch(0.5462 0.2152 262.88); /* #2563EB */
+  --price-reduced: #9a3412;
+  --price-reduced-foreground: #ffffff;
+  --primary-foreground: oklch(1 0 0);
+  --primary-deep: oklch(0.3673 0.1502 263.6); /* #143B7E */
+  --primary-soft: oklch(0.9605 0.0206 259.3); /* azul claro para hover */
+
+  --graphite: oklch(0.2103 0.0359 264.66); /* #111827 */
+  --graphite-foreground: oklch(0.9843 0.0026 247.86);
+  --metal: oklch(0.3729 0.0306 259.73); /* #374151 */
+  /* Cinza industrial do logo — aço escuro levemente neutro */
+  --header: oklch(0.2426 0.0092 264.5);
+  --theme-bar: #1F2329;
+
+  --secondary: oklch(0.9686 0.0069 247.9);
+  --secondary-foreground: oklch(0.2103 0.0359 264.66);
+  --muted: oklch(0.9686 0.0069 247.9);
+  --muted-foreground: oklch(0.5124 0.0281 259.73);
+  --accent: oklch(0.9605 0.0206 259.3);
+  --accent-foreground: oklch(0.3673 0.1502 263.6);
+
+  --success: oklch(0.5195 0.1497 146.8); /* #15803D — 5:1 em texto pequeno sobre branco */
+  --success-foreground: oklch(1 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(1 0 0);
+
+  /* Exceção solicitada: aviso de possível anúncio repetido no cadastro admin. */
+  --duplicate-warning: #FEF9C3;
+  --duplicate-warning-foreground: #713F12;
+  --duplicate-warning-border: #EAB308;
+
+  --border: oklch(0.9197 0.0129 255.51);
+  --input: oklch(0.9197 0.0129 255.51);
+  --ring: oklch(0.5462 0.2152 262.88);
+
+  --sidebar: oklch(0.2103 0.0359 264.66);
+  --sidebar-foreground: oklch(0.9843 0.0026 247.86);
+  --sidebar-primary: oklch(0.5462 0.2152 262.88);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.2803 0.0362 260.03);
+  --sidebar-accent-foreground: oklch(0.9843 0.0026 247.86);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.5462 0.2152 262.88);
+}
+
+.dark {
+  --background: oklch(0.2103 0.0359 264.66);
+  --foreground: oklch(0.9843 0.0026 247.86);
+  --surface: oklch(0.2603 0.0359 264.66);
+  --surface-foreground: oklch(0.9843 0.0026 247.86);
+  --card: oklch(0.2603 0.0359 264.66);
+  --card-foreground: oklch(0.9843 0.0026 247.86);
+  --popover: oklch(0.2603 0.0359 264.66);
+  --popover-foreground: oklch(0.9843 0.0026 247.86);
+  --primary: oklch(0.6162 0.2052 262.88);
+  --primary-foreground: oklch(1 0 0);
+  --primary-soft: oklch(0.3073 0.0702 263.6);
+  --secondary: oklch(0.2803 0.0362 260.03);
+  --secondary-foreground: oklch(0.9843 0.0026 247.86);
+  --muted: oklch(0.2803 0.0362 260.03);
+  --muted-foreground: oklch(0.704 0.04 256.79);
+  --accent: oklch(0.3073 0.0702 263.6);
+  --accent-foreground: oklch(0.9843 0.0026 247.86);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    overflow-x: hidden;
+    overflow-x: clip; /* clip: não quebra o "grudar no topo" (sticky) das telas */
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  /* Celular e tablet: só rolagem vertical, sem zoom automático em campos */
+  @media (max-width: 1023px) {
+    html,
+    body {
+      overflow-x: hidden;
+    overflow-x: clip; /* clip: não quebra o "grudar no topo" (sticky) das telas */
+      max-width: 100%;
+      overscroll-behavior-x: none;
+    }
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Container do site: máx 1360px, padding 20/32/48px */
+@utility site-container {
+  width: 100%;
+  max-width: var(--container-site);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+
+  @media (width >= 768px) {
+    padding-inline: 2rem;
+  }
+
+  @media (width >= 1024px) {
+    padding-inline: 3rem;
+  }
+}
+
+/* Espaçamento vertical entre seções: 36px mobile / 72px desktop */
+@utility section-gap {
+  padding-block: 2.25rem;
+
+  @media (width >= 1024px) {
+    padding-block: 4.5rem;
+  }
+}
+
+@utility shadow-soft {
+  box-shadow: var(--shadow-soft);
+}
+
+@utility shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+
+/* Carrosséis mobile: scroll horizontal com snap e scrollbar oculta */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Faixa que sangra até a borda da tela mantendo o padding do container */
+@utility edge-bleed {
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+
+  @media (width >= 768px) {
+    margin-inline: -2rem;
+    padding-inline: 2rem;
+  }
+}
+
+/* Aço escovado: brilho no topo, vinheta nas laterais e sombra na base */
+@utility metal-surface {
+  background-image:
+    radial-gradient(120% 180% at 50% -60%, oklch(1 0 0 / 0.09) 0%, transparent 62%),
+    linear-gradient(
+      90deg,
+      oklch(0 0 0 / 0.16) 0%,
+      transparent 22%,
+      transparent 78%,
+      oklch(0 0 0 / 0.16) 100%
+    ),
+    linear-gradient(
+      180deg,
+      oklch(1 0 0 / 0.07) 0%,
+      oklch(1 0 0 / 0.02) 42%,
+      oklch(0 0 0 / 0.1) 100%
+    );
+  border-bottom: 1px solid oklch(1 0 0 / 0.06);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* App (iPhone/Android): só rolagem vertical. */
+html.app-nativo,
+html.app-nativo body {
+  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  max-width: 100%;
+}
