@@ -1,0 +1,60 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import { podeSerPublica } from "@/lib/foto-publica";
+
+/**
+ * Entrega a foto pública de um anúncio com cache de 1 ano (o nome do arquivo nunca muda:
+ * foto nova = arquivo novo). A Cloudflare guarda a resposta, então o Supabase só envia
+ * cada foto uma vez por região, em vez de a cada visita.
+ */
+const BUCKET = "equipamentos";
+const TIPOS: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+};
+const CACHE_LONGO = "public, max-age=31536000, immutable";
+
+function decodificar(v: string): string {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
+export const Route = createFileRoute("/api/public/foto/$")({
+  server: {
+    handlers: {
+      GET: async ({ request, params }) => {
+        const path = decodificar((params as { _splat?: string })._splat ?? "");
+        if (!podeSerPublica(path)) return new Response("Não encontrado", { status: 404 });
+        const borda = (globalThis as unknown as { caches?: { default?: Cache } }).caches?.default;
+        const chave = new Request(new URL(request.url).origin + "/api/public/foto/" + path.split("/").map(encodeURIComponent).join("/"));
+        if (borda) {
+          const guardada = await borda.match(chave);
+          if (guardada) return guardada;
+        }
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data, error } = await supabaseAdmin.storage.from(BUCKET).download(path);
+        if (error || !data)
+          return new Response("Não encontrado", { status: 404, headers: { "Cache-Control": "public, max-age=60" } });
+        const ext = (path.split(".").pop() ?? "").toLowerCase();
+        const resposta = new Response(data, {
+          headers: { "Content-Type": TIPOS[ext] ?? (data.type || "application/octet-stream"), "Cache-Control": CACHE_LONGO },
+        });
+        if (borda) {
+          try {
+            await borda.put(chave, resposta.clone());
+          } catch {
+            /* sem cache na borda: segue entregando direto */
+          }
+        }
+        return resposta;
+      },
+    },
+  },
+});

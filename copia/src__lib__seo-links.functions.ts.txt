@@ -1,0 +1,69 @@
+import { createServerFn } from "@tanstack/react-start";
+
+import type { Equipment } from "@/data/equipment";
+import { BUCKET, SELECT_COLUMNS, toEquipment, type EquipmentRow } from "@/lib/equipments-map";
+import { ordenarPorCapacidade } from "@/lib/ordem-capacidade";
+import { THEMES } from "@/lib/themes";
+
+export interface SeoLink { id: string; titulo: string; linkCode?: string | undefined }
+
+async function admin() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+function publicados(client: Awaited<ReturnType<typeof admin>>, columns: string) {
+  return client.from("equipments").select(columns).eq("publicado", true).eq("rascunho", false).neq("aprovacao", "recusado");
+}
+
+const nome = (r: { titulo: string | null; fabricante: string; modelo: string }) =>
+  r.titulo?.trim() || `${r.fabricante} ${r.modelo}`.trim();
+
+/** Links da Home (destaques + 4 recentes por tema) renderizados no servidor. */
+export const getHomeSeoLinks = createServerFn({ method: "GET" }).handler(async () => {
+  try {
+    const client = await admin();
+    const { getEquipmentLinkCodes } = await import("./equipment-links.server");
+    const codes = await getEquipmentLinkCodes();
+    const cols = "id, titulo, fabricante, modelo";
+    const { data: dest } = await publicados(client, cols).eq("destaque", true)
+      .order("destaque_ordem", { ascending: true, nullsFirst: false }).limit(4);
+    const temas = await Promise.all(THEMES.map(async (tema) => {
+      const { data } = await publicados(client, cols).overlaps("setores", [tema])
+        .order("created_at", { ascending: false }).order("id").limit(4);
+      const rows = (data ?? []) as unknown as EquipmentRow[];
+      return { tema, links: rows.map((r) => ({ id: r.id, titulo: nome(r), linkCode: codes.get(r.id) })) };
+    }));
+    const destRows = (dest ?? []) as unknown as EquipmentRow[];
+    return { destaques: destRows.map((r) => ({ id: r.id, titulo: nome(r), linkCode: codes.get(r.id) })), temas: temas.filter((t) => t.links.length > 0) };
+  } catch (error) {
+    console.error("Falha ao montar links da Home", error);
+    return { destaques: [] as SeoLink[], temas: [] as { tema: string; links: SeoLink[] }[] };
+  }
+});
+
+/** Anúncios publicados de um tema, com capa assinada. */
+export const getThemeEquipments = createServerFn({ method: "GET" })
+  .inputValidator((d: { tema: string }) => {
+    if (!(THEMES as readonly string[]).includes(d.tema)) throw new Error("Tema inválido");
+    return d;
+  })
+  .handler(async ({ data }): Promise<Equipment[]> => {
+    const client = await admin();
+    const { data: rowsData, error } = await publicados(client, `${SELECT_COLUMNS}, ordem_exibicao, created_at`).overlaps("setores", [data.tema])
+      .order("created_at", { ascending: false }).order("id").limit(200);
+    if (error) throw new Error(error.message);
+    const rows = ordenarPorCapacidade(
+      (rowsData ?? []) as unknown as (EquipmentRow & { ordem_exibicao: number | null; created_at: string })[],
+    );
+    const capas = rows.map((r) => r.imagem ?? r.fotos?.find(Boolean) ?? "");
+    const mapa = new Map<string, string>();
+    const caminhos = [...new Set(capas.filter(Boolean))];
+    if (caminhos.length) {
+      const { data: assinadas } = await client.storage.from(BUCKET).createSignedUrls(caminhos, 60 * 60 * 24 * 7);
+      for (const i of assinadas ?? []) if (i?.path && i.signedUrl) mapa.set(i.path, i.signedUrl);
+    }
+    const { getEquipmentLinkCodes } = await import("./equipment-links.server");
+    const codes = await getEquipmentLinkCodes();
+    return rows.map((r, i) => toEquipment({ ...r, linkCode: codes.get(r.id) }, mapa.get(capas[i] ?? "") ?? "", []));
+  });
