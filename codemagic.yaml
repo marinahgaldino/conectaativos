@@ -19,12 +19,11 @@ workflows:
     scripts:
       - name: Instalar dependências
         script: npm ci
-      - name: Ícone do app (opção A do site)
+      - name: Ícone do app (só o logo)
         script: |
           mkdir -p assets
-          curl -fsSL -o assets/icon-only.png https://conectaativos.ind.br/loja/icone-loja-opcao-a.png
-          sips -g pixelWidth -g pixelHeight -g hasAlpha assets/icon-only.png
-          cp assets/icon-only.png assets/icon-foreground.png
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 scripts/icone.py assets/icon-only.png
           npx -y @capacitor/assets@4.0.0 generate --ios --android --iconBackgroundColor '#1E2533' --iconBackgroundColorDark '#1E2533'
       - name: Copiar configuração para o projeto iOS
         script: npx cap sync ios
@@ -57,12 +56,11 @@ workflows:
     scripts:
       - name: Instalar dependências
         script: npm ci
-      - name: Ícone do app (opção A do site)
+      - name: Ícone do app (só o logo)
         script: |
           mkdir -p assets
-          curl -fsSL -o assets/icon-only.png https://conectaativos.ind.br/loja/icone-loja-opcao-a.png
-          sips -g pixelWidth -g pixelHeight -g hasAlpha assets/icon-only.png
-          cp assets/icon-only.png assets/icon-foreground.png
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 scripts/icone.py assets/icon-only.png
           npx -y @capacitor/assets@4.0.0 generate --ios --android --iconBackgroundColor '#1E2533' --iconBackgroundColorDark '#1E2533'
       - name: Copiar configuração para o projeto Android
         script: npx cap sync android
