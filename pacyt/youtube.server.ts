@@ -13,7 +13,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const GOOGLE_CLIENT_ID = "926042517797-cvq4ig8lp10d7eedd56gmo579es45cbu.apps.googleusercontent.com";
 export const YOUTUBE_RETORNO = "https://conectaativos.ind.br/api/youtube/retorno";
-const ESCOPO = "https://www.googleapis.com/auth/youtube.upload";
+// youtube.upload: enviar; youtube: mudar a visibilidade (botão "Ativar vídeo" no painel).
+const ESCOPO = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube";
 
 export async function lerSegredo(sb: SupabaseClient, chave: string): Promise<string | null> {
   const { data } = await sb.from("config_segredos").select("valor").eq("chave", chave).maybeSingle();
@@ -230,4 +231,27 @@ export async function proximoDaFila(sb: SupabaseClient): Promise<string | null> 
     .limit(1)
     .maybeSingle();
   return (data as { id?: string } | null)?.id ?? null;
+}
+
+/** Torna o vídeo público (ativo) ou volta para privado. Só a administradora chama. */
+export async function mudarVisibilidade(sb: SupabaseClient, itemId: string, publico: boolean): Promise<void> {
+  const { data } = await sb.from("inventario_itens").select("video_youtube_id").eq("id", itemId).maybeSingle();
+  const videoId = (data as { video_youtube_id?: string | null } | null)?.video_youtube_id;
+  if (!videoId) throw new Error("Este item ainda não tem vídeo no YouTube.");
+  const token = await tokenDeAcesso(sb);
+  const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: videoId, status: { privacyStatus: publico ? "public" : "private", selfDeclaredMadeForKids: false } }),
+  });
+  const j = (await r.json().catch(() => null)) as { status?: { privacyStatus?: string }; error?: { message?: string; code?: number } } | null;
+  if (!r.ok) {
+    if (r.status === 403 && /insufficient|scope/i.test(j?.error?.message ?? ""))
+      throw new Error("Falta permissão: no painel › Inventários › YouTube, clique em \"Conectar de novo\".");
+    throw new Error(`YouTube: ${j?.error?.message ?? r.status}`);
+  }
+  const ficou = j?.status?.privacyStatus;
+  if (publico && ficou !== "public")
+    throw new Error("O YouTube manteve o vídeo privado. Isso acontece enquanto o Google não aprovar o projeto (auditoria da API).");
+  await sb.from("inventario_itens").update({ video_publico: publico }).eq("id", itemId);
 }

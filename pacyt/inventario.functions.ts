@@ -723,3 +723,15 @@ export const continuarVideos = createServerFn({ method: "POST" })
     if (!id) return { status: "vazia" };
     return yt.enviarVideoItem(a.sb, id);
   });
+
+/** Ativar (público) ou desativar (privado) o vídeo do item no YouTube — só com o ok da administradora. */
+export const ativarVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { id: string; publico: boolean }) => ({ id: uuid(d?.id), publico: d?.publico === true }))
+  .handler(async ({ data, context }) => {
+    const a = await acesso(context);
+    soAdmin(a);
+    const yt = await import("@/lib/youtube.server");
+    await yt.mudarVisibilidade(a.sb, data.id, data.publico);
+    return { ok: true, publico: data.publico };
+  });
