@@ -1,0 +1,406 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
+
+import type { MediaItem } from "@/data/equipment";
+import { PhotoWatermark } from "@/components/site/PhotoWatermark";
+import { cn } from "@/lib/utils";
+
+/**
+ * Visualizador em tela cheia com zoom (pinça no celular, roda/duplo clique no
+ * desktop) e navegação entre os itens da galeria. Sem dependências extras.
+ */
+export function MediaLightbox({
+  itens,
+  index,
+  titulo,
+  watermarkOpacity = 15,
+  watermarkSize = 30,
+  onIndexChange,
+  onClose,
+}: {
+  itens: MediaItem[];
+  index: number;
+  titulo: string;
+  watermarkOpacity?: number;
+  watermarkSize?: number;
+  onIndexChange: (index: number) => void;
+  onClose: () => void;
+}) {
+  const atual = itens[index];
+  const [escala, setEscala] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const container = useRef<HTMLDivElement | null>(null);
+
+  const reset = () => {
+    setEscala(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  useEffect(() => {
+    reset();
+  }, [index]);
+
+  // Diálogo modal acessível: prende o Tab dentro do visualizador enquanto aberto
+  // e devolve o foco ao elemento que o abriu ao fechar.
+  useEffect(() => {
+    const origem = document.activeElement as HTMLElement | null;
+    container.current?.focus();
+
+    const focaveis = () =>
+      Array.from(
+        container.current?.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, iframe, video, [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowRight" && index < itens.length - 1) onIndexChange(index + 1);
+      if (event.key === "ArrowLeft" && index > 0) onIndexChange(index - 1);
+      if (event.key === "Tab") {
+        const lista = focaveis();
+        if (lista.length === 0) {
+          event.preventDefault();
+          container.current?.focus();
+          return;
+        }
+        const primeiro = lista[0]!;
+        const ultimo = lista[lista.length - 1]!;
+        const ativo = document.activeElement as HTMLElement | null;
+        const dentro = !!ativo && !!container.current?.contains(ativo);
+        if (event.shiftKey) {
+          if (!dentro || ativo === primeiro || ativo === container.current) {
+            event.preventDefault();
+            ultimo.focus();
+          }
+        } else if (!dentro || ativo === ultimo || ativo === container.current) {
+          event.preventDefault();
+          primeiro.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = anterior;
+      origem?.focus?.();
+    };
+  }, [index, itens.length, onClose, onIndexChange]);
+
+  // ---- Zoom e arraste (mouse, toque e caneta) com Pointer Events ----
+  const area = useRef<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const ponteiros = useRef(new Map<number, { x: number; y: number }>());
+  const gestoRef = useRef<
+    | {
+        tipo: "pinca";
+        dist: number;
+        escala: number;
+        ox: number;
+        oy: number;
+        cx: number;
+        cy: number;
+      }
+    | { tipo: "arraste"; x: number; y: number; ox: number; oy: number; inicioX: number; t: number }
+    | null
+  >(null);
+  const ultimoToque = useRef(0);
+  const ultimoTipo = useRef<string>("mouse");
+  const [interagindo, setInteragindo] = useState(false);
+  const estadoRef = useRef({ escala, offset });
+  estadoRef.current = { escala, offset };
+
+  const MAX = 5;
+  const limitar = (o: { x: number; y: number }, e: number) => {
+    const img = imgRef.current;
+    if (!img || e <= 1) return { x: 0, y: 0 };
+    const mx = (img.offsetWidth * (e - 1)) / 2;
+    const my = (img.offsetHeight * (e - 1)) / 2;
+    return { x: Math.max(-mx, Math.min(mx, o.x)), y: Math.max(-my, Math.min(my, o.y)) };
+  };
+  /** Zoom mantendo fixo o ponto (clientX, clientY) da tela. */
+  const zoomEm = (novaBruta: number, clientX?: number, clientY?: number) => {
+    const { escala: e, offset: o } = estadoRef.current;
+    const nova = Math.min(MAX, Math.max(1, novaBruta));
+    const r = area.current?.getBoundingClientRect();
+    if (!r || clientX == null || clientY == null) {
+      setEscala(nova);
+      setOffset(limitar({ x: (o.x * nova) / e, y: (o.y * nova) / e }, nova));
+      return;
+    }
+    const qx = clientX - (r.left + r.width / 2);
+    const qy = clientY - (r.top + r.height / 2);
+    const k = nova / e;
+    setEscala(nova);
+    setOffset(limitar({ x: qx - (qx - o.x) * k, y: qy - (qy - o.y) * k }, nova));
+  };
+
+  // Roda do mouse: listener nativo (não passivo) para não rolar a página.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const onWheel = (ev: WheelEvent) => {
+      if (itens[index]?.tipo !== "foto") return;
+      ev.preventDefault();
+      const fator = Math.exp(-ev.deltaY / 400);
+      zoomEm(estadoRef.current.escala * fator, ev.clientX, ev.clientY);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, itens]);
+
+  function onPointerDown(ev: React.PointerEvent) {
+    if (itens[index]?.tipo !== "foto") return;
+    if ((ev.target as HTMLElement).closest("button")) return;
+    ultimoTipo.current = ev.pointerType;
+    ev.currentTarget.setPointerCapture?.(ev.pointerId);
+    ponteiros.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const pts = [...ponteiros.current.values()];
+    const { escala: e, offset: o } = estadoRef.current;
+    if (pts.length === 2) {
+      const [a1, b1] = [pts[0]!, pts[1]!];
+      gestoRef.current = {
+        tipo: "pinca",
+        dist: Math.hypot(a1.x - b1.x, a1.y - b1.y) || 1,
+        escala: e,
+        ox: o.x,
+        oy: o.y,
+        cx: (a1.x + b1.x) / 2,
+        cy: (a1.y + b1.y) / 2,
+      };
+    } else if (pts.length === 1) {
+      gestoRef.current = {
+        tipo: "arraste",
+        x: ev.clientX,
+        y: ev.clientY,
+        ox: o.x,
+        oy: o.y,
+        inicioX: ev.clientX,
+        t: Date.now(),
+      };
+    }
+    setInteragindo(true);
+  }
+
+  function onPointerMove(ev: React.PointerEvent) {
+    if (!ponteiros.current.has(ev.pointerId)) return;
+    ponteiros.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const g = gestoRef.current;
+    if (!g) return;
+    if (g.tipo === "pinca" && ponteiros.current.size >= 2) {
+      const [a1, b1] = [...ponteiros.current.values()] as [
+        { x: number; y: number },
+        { x: number; y: number },
+      ];
+      const dist = Math.hypot(a1.x - b1.x, a1.y - b1.y);
+      const nova = Math.min(MAX, Math.max(1, (g.escala * dist) / g.dist));
+      const r = area.current?.getBoundingClientRect();
+      if (!r) return;
+      // Ponto entre os dedos fica fixo e acompanha o movimento dos dedos.
+      const cx0 = g.cx - (r.left + r.width / 2),
+        cy0 = g.cy - (r.top + r.height / 2);
+      const cx1 = (a1.x + b1.x) / 2 - (r.left + r.width / 2),
+        cy1 = (a1.y + b1.y) / 2 - (r.top + r.height / 2);
+      const k = nova / g.escala;
+      setEscala(nova);
+      setOffset(limitar({ x: cx1 - (cx0 - g.ox) * k, y: cy1 - (cy0 - g.oy) * k }, nova));
+    } else if (g.tipo === "arraste" && estadoRef.current.escala > 1) {
+      setOffset(
+        limitar(
+          { x: g.ox + (ev.clientX - g.x), y: g.oy + (ev.clientY - g.y) },
+          estadoRef.current.escala,
+        ),
+      );
+    }
+  }
+
+  function onPointerUp(ev: React.PointerEvent) {
+    if (!ponteiros.current.has(ev.pointerId)) return;
+    ponteiros.current.delete(ev.pointerId);
+    const g = gestoRef.current;
+    if (ponteiros.current.size === 1 && g?.tipo === "pinca") {
+      // Sobrou um dedo depois da pinça: continua arrastando a partir dele.
+      const [p] = [...ponteiros.current.values()];
+      const { offset: o } = estadoRef.current;
+      gestoRef.current = {
+        tipo: "arraste",
+        x: p!.x,
+        y: p!.y,
+        ox: o.x,
+        oy: o.y,
+        inicioX: p!.x,
+        t: Date.now(),
+      };
+      return;
+    }
+    if (ponteiros.current.size > 0) return;
+    gestoRef.current = null;
+    setInteragindo(false);
+    if (g?.tipo === "arraste" && estadoRef.current.escala <= 1) {
+      const dx = ev.clientX - g.inicioX;
+      // Deslizar para os lados (sem zoom) troca de foto.
+      if (Math.abs(dx) > 60 && Date.now() - g.t < 600) {
+        if (dx < 0 && index < itens.length - 1) onIndexChange(index + 1);
+        if (dx > 0 && index > 0) onIndexChange(index - 1);
+        return;
+      }
+      // Toque duplo (celular) amplia no ponto tocado.
+      if (ev.pointerType !== "mouse" && Math.abs(dx) < 10) {
+        const agora = Date.now();
+        if (agora - ultimoToque.current < 300) {
+          zoomEm(2.5, ev.clientX, ev.clientY);
+          ultimoToque.current = 0;
+        } else ultimoToque.current = agora;
+      }
+    } else if (g?.tipo === "arraste" && ev.pointerType !== "mouse") {
+      const agora = Date.now();
+      if (agora - ultimoToque.current < 300 && Math.abs(ev.clientX - g.inicioX) < 10) {
+        reset();
+        ultimoToque.current = 0;
+      } else ultimoToque.current = agora;
+    }
+    if (estadoRef.current.escala <= 1) setOffset({ x: 0, y: 0 });
+  }
+
+  if (!atual) return null;
+
+  const zoomavel = atual.tipo === "foto";
+  return (
+    <div
+      ref={container}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Visualizador de mídia — ${titulo}`}
+      tabIndex={-1}
+      className="fixed inset-0 z-[70] flex flex-col bg-graphite/95 backdrop-blur outline-none"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-5 sm:px-6">
+        <span className="truncate text-sm font-medium text-white/90">{titulo}</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {zoomavel && (
+            <>
+              <button
+                type="button"
+                aria-label="Diminuir zoom"
+                onClick={() => zoomEm(escala - 0.75)}
+                className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Aumentar zoom"
+                onClick={() => zoomEm(escala + 0.75)}
+                className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="Fechar"
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={area}
+        className={cn(
+          "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-2 sm:px-6",
+          zoomavel && "touch-none select-none",
+        )}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={(e) => {
+          // Toque duplo no celular já é tratado nos ponteiros.
+          if (!zoomavel || ultimoTipo.current !== "mouse") return;
+          if (escala > 1) reset();
+          else zoomEm(2.5, e.clientX, e.clientY);
+        }}
+      >
+        {atual.tipo === "foto" && (
+          <img
+            ref={imgRef}
+            src={atual.url}
+            alt={titulo}
+            draggable={false}
+            style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${escala})` }}
+            className={cn(
+              "max-h-full max-w-full select-none object-contain will-change-transform",
+              !interagindo && "transition-transform duration-150",
+              escala > 1 ? (interagindo ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in",
+            )}
+          />
+        )}
+        {atual.tipo === "foto" && (
+          <PhotoWatermark
+            source={atual.url}
+            opacity={watermarkOpacity}
+            size={watermarkSize}
+            legacyWatermark={atual.legacyWatermark}
+          />
+        )}
+        {atual.tipo === "video" && (
+          <video
+            src={atual.url}
+            controls
+            playsInline
+            className="max-h-full max-w-full rounded-2xl"
+          />
+        )}
+        {atual.tipo === "embed" && (
+          <iframe
+            src={atual.url}
+            title={titulo}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
+            allowFullScreen
+            className="aspect-video max-h-full w-full max-w-3xl rounded-2xl border-0"
+          />
+        )}
+
+        {index > 0 && (
+          <button
+            type="button"
+            aria-label="Anterior"
+            onClick={() => onIndexChange(index - 1)}
+            className="absolute left-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:left-4"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {index < itens.length - 1 && (
+          <button
+            type="button"
+            aria-label="Próxima"
+            onClick={() => onIndexChange(index + 1)}
+            className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:right-4"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      <p className="shrink-0 py-4 text-center text-xs text-white/70">
+        {index + 1} / {itens.length}
+        {zoomavel && (
+          <>
+            <span className="ml-2 hidden sm:inline">
+              • duplo clique ou roda do mouse para zoom; arraste para mover
+            </span>
+            <span className="ml-2 sm:hidden">• pinça ou toque duplo para zoom</span>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}

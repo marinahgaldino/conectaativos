@@ -1,0 +1,56 @@
+import { createServerFn } from "@tanstack/react-start";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { isAdminUser } from "@/lib/roles.server";
+import { limparCacheCatalogo } from "@/lib/catalogo-cache";
+import { caminhoMiniatura } from "@/lib/miniatura";
+
+/** Capas de anúncios que ainda não têm miniatura (para gerar no navegador da admin). */
+export const listCapasSemMiniatura = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (!(await isAdminUser(context.supabase, context.userId))) throw new Error("Acesso negado");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("equipments")
+      .select("imagem, fotos")
+      .order("publicado", { ascending: false });
+    if (error) throw new Error(error.message);
+    const capas = [
+      ...new Set(
+        (data ?? [])
+          .flatMap((r) => [r.imagem, ...((r.fotos as string[] | null) ?? [])])
+          .filter(
+            (p): p is string =>
+              !!p &&
+              !p.startsWith("http") &&
+              !/\.(mp4|mov|webm)$/i.test(p) &&
+              !p.endsWith(".thumb.webp"),
+          ),
+      ),
+    ];
+    const bucket = supabaseAdmin.storage.from("equipamentos");
+    const pendentes: { path: string; url: string }[] = [];
+    for (let i = 0; i < capas.length; i += 200) {
+      const lote = capas.slice(i, i + 200);
+      const { data: t } = await bucket.createSignedUrls(lote.map(caminhoMiniatura), 600);
+      const existe = new Set(
+        (t ?? []).filter((x) => x?.signedUrl && x.path).map((x) => x.path as string),
+      );
+      const faltam = lote.filter((p) => !existe.has(caminhoMiniatura(p)));
+      if (!faltam.length) continue;
+      const { data: o } = await bucket.createSignedUrls(faltam, 600);
+      for (const x of o ?? [])
+        if (x?.path && x.signedUrl) pendentes.push({ path: x.path, url: x.signedUrl });
+    }
+    return { total: capas.length, pendentes };
+  });
+
+/** Depois de gerar miniaturas, limpa o cache do catálogo para os cards já usarem as leves. */
+export const concluirMiniaturas = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (!(await isAdminUser(context.supabase, context.userId))) throw new Error("Acesso negado");
+    limparCacheCatalogo();
+    return { ok: true };
+  });
