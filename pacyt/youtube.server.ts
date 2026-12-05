@@ -148,7 +148,8 @@ export async function enviarVideoItem(sb: SupabaseClient, itemId: string): Promi
             description: `${codigo}${(inv as { nome?: string } | null)?.nome ? ` · ${(inv as { nome: string }).nome}` : ""}\nConecta Ativos · conectaativos.ind.br`,
             categoryId: "28",
           },
-          status: { privacyStatus: "unlisted", selfDeclaredMadeForKids: false },
+          // Sempre privado: só fica visível quando a Marina ativar (depois do ok do cliente).
+          status: { privacyStatus: "private", selfDeclaredMadeForKids: false },
         }),
       });
       if (!abrir.ok) return await falhaGoogle(sb, itemId, abrir);
