@@ -1396,6 +1396,7 @@ export function EstudioNovo() {
     return () => ro.disconnect();
   }, [dims.w, dims.h]);
 
+  const CURTO: Record<FormatoId, string> = { stories: "Stories 9:16", retrato: "Feed 4:5", feed: "Quadrado", alto: "Feed 3:4" };
   const tituloAnuncio = anuncios.find((a) => a.id === anuncioId);
   const nomeAnuncio = tituloAnuncio ? tituloAnuncio.titulo || [tituloAnuncio.fabricante, tituloAnuncio.modelo].filter(Boolean).join(" ") : "";
   const abrir = (id: string) => setFerramenta((atual) => (atual === id ? null : id));
@@ -1464,7 +1465,7 @@ export function EstudioNovo() {
 
   return (
     // Estúdio em tela cheia, escuro, pensado primeiro para o celular: arte no meio, menu embaixo.
-    <div className="dark fixed inset-0 z-[60] flex flex-col bg-[#0B0F16] text-white [&_input:not([type=color])]:min-h-11 [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base">
+    <div className="dark fixed inset-0 z-[200] flex flex-col bg-[#0B0F16] text-white [&_input:not([type=color])]:min-h-11 [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base">
       {/* Topo */}
       <div className="flex items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
         <a href="/admin" aria-label="Voltar ao painel" className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/10">
@@ -1481,7 +1482,7 @@ export function EstudioNovo() {
       </div>
 
       {/* Formatos */}
-      <div className="flex justify-center gap-1.5 overflow-x-auto px-3 pb-2">
+      <div className="flex justify-center gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {formatosDisponiveis.map((id) => (
           <button
             key={id}
@@ -1489,7 +1490,7 @@ export function EstudioNovo() {
             onClick={() => trocarFormato(id)}
             className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${formato === id ? "bg-white text-[#0B0F16]" : "bg-white/10 text-white/80"}`}
           >
-            {rotuloFormato(id)}
+            {CURTO[id]}
           </button>
         ))}
       </div>
@@ -1535,7 +1536,7 @@ export function EstudioNovo() {
 
       {/* Folha da ferramenta (abre por cima do menu) */}
       {ferramentaAtiva && (
-        <div className="mx-2 mt-2 max-h-[42svh] overflow-y-auto rounded-2xl bg-[#151B26] p-4 text-foreground shadow-2xl">
+        <div className="mx-2 mt-2 max-h-[38svh] overflow-y-auto rounded-2xl bg-[#151B26] p-4 text-foreground shadow-2xl">
           <div className="mb-3 flex items-center justify-between">
             <p className="font-semibold text-white">{tituloFolha}</p>
             <button type="button" aria-label="Fechar" onClick={() => setFerramenta(null)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/10">
@@ -1547,7 +1548,7 @@ export function EstudioNovo() {
       )}
 
       {/* Menu embaixo */}
-      <div className="mt-2 flex justify-around gap-1 overflow-x-auto border-t border-white/10 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
+      <div className="mt-2 flex justify-around gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-t border-white/10 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
         {barra.map((t) => {
           const Icone = t.icone;
           const ativo = ferramentaAtiva === t.id;
