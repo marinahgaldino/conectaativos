@@ -1,0 +1,620 @@
+import { useMemo, useState } from "react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { ExternalLink, FileSpreadsheet, ImageIcon, MoreHorizontal, Plus, Search, Star, X } from "lucide-react";
+import { salvarArquivo } from "@/lib/salvar-arquivo";
+import { toast } from "sonner";
+
+import { AnalisePanel } from "@/components/admin/AnalisePanel";
+import { RascunhosPanel } from "@/components/admin/RascunhosPanel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { tituloAnuncio } from "@/data/equipment";
+import { formatarPercentual, ganhoComissao } from "@/lib/comissao";
+import { formatarPreco } from "@/lib/preco";
+import { abaDoAnuncio, podeDestacar, precoAnuncio, situacaoLabel, type AbaAnuncios } from "@/lib/admin-anuncios";
+import { useDraftStore } from "@/lib/admin-drafts";
+import {
+  MAX_DESTAQUES,
+  deleteEquipment,
+  duplicateEquipment,
+  listAdminAnuncios,
+  markEquipmentSold,
+  setEquipmentOrder,
+  setEquipmentPinned,
+  setEquipmentPublished,
+  toggleEquipmentFeatured,
+} from "@/lib/equipments.functions";
+import { semCapacidade } from "@/lib/ordem-capacidade";
+import { matchesSearch } from "@/lib/search-term";
+import { THEMES } from "@/lib/themes";
+import { cn } from "@/lib/utils";
+import { whatsappReply } from "@/lib/whatsapp";
+import { compartilharNoWhats } from "@/components/admin/CompartilharWhats";
+import { equipmentLinkParam } from "@/lib/equipment-link";
+
+const ABAS: AbaAnuncios[] = ["no-ar", "rascunhos", "analise", "fora", "todos"];
+const ABA_LABEL: Record<AbaAnuncios, string> = {
+  "no-ar": "No ar",
+  rascunhos: "Rascunhos",
+  analise: "Em análise",
+  fora: "Vendidos / fora do ar",
+  todos: "Todos",
+};
+const TODOS = "todos";
+
+export const Route = createFileRoute("/_authenticated/admin/")({
+  validateSearch: (s: Record<string, unknown>): { aba?: AbaAnuncios } =>
+    typeof s["aba"] === "string" && (ABAS as string[]).includes(s["aba"]) ? { aba: s["aba"] as AbaAnuncios } : {},
+  head: () => ({
+    meta: [
+      { title: "Anúncios — Painel Conecta Ativos" },
+      { name: "description", content: "Gerencie anúncios no ar, rascunhos, envios em análise e vendidos." },
+      { name: "robots", content: "noindex" },
+      { property: "og:title", content: "Anúncios — Painel Conecta Ativos" },
+      { property: "og:description", content: "Gerencie os anúncios do marketplace Conecta Ativos." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: AdminAnuncios,
+});
+
+const KEY = ["admin", "anuncios"];
+
+type Anuncio = Awaited<ReturnType<typeof listAdminAnuncios>>[number];
+
+function AdminAnuncios() {
+  const { aba = "no-ar" } = Route.useSearch();
+  const navigate = useNavigate({ from: "/admin/" });
+  const qc = useQueryClient();
+  const listar = useServerFn(listAdminAnuncios);
+  const { data, isLoading } = useQuery({ queryKey: KEY, queryFn: () => listar() });
+  const todos = data ?? [];
+  const { drafts } = useDraftStore();
+
+  const [busca, setBusca] = useState("");
+  const [tema, setTema] = useState(TODOS);
+  const [paraExcluir, setParaExcluir] = useState<Anuncio | null>(null);
+  const [paraOrdem, setParaOrdem] = useState<Anuncio | null>(null);
+  const [ordemValor, setOrdemValor] = useState("");
+  const [verSemCapacidade, setVerSemCapacidade] = useState(false);
+
+  const atualizar = () => {
+    void qc.invalidateQueries({ queryKey: ["admin"] });
+    void qc.invalidateQueries({ queryKey: ["equipments"] });
+  };
+  const erro = (fallback: string) => (e: unknown) => toast.error(e instanceof Error ? e.message : fallback);
+
+  const fnDestaque = useServerFn(toggleEquipmentFeatured);
+  const fnPublicar = useServerFn(setEquipmentPublished);
+  const fnVendido = useServerFn(markEquipmentSold);
+  const fnDuplicar = useServerFn(duplicateEquipment);
+  const fnExcluir = useServerFn(deleteEquipment);
+  const fnOrdem = useServerFn(setEquipmentOrder);
+  const fnFixar = useServerFn(setEquipmentPinned);
+  const fixar = useMutation({
+    mutationFn: (v: { id: string; fixar: boolean }) => fnFixar({ data: v }),
+    onSuccess: (_r, v) => {
+      toast.success(v.fixar ? "Anúncio fixado no topo." : "Anúncio desafixado.");
+      atualizar();
+    },
+    onError: erro("Não foi possível fixar o anúncio."),
+  });
+
+  const destaque = useMutation({
+    mutationFn: (v: { id: string; destaque: boolean }) => fnDestaque({ data: v }),
+    onSuccess: (_r, v) => {
+      toast.success(v.destaque ? "Anúncio destacado." : "Destaque removido.");
+      atualizar();
+    },
+    onError: erro("Não foi possível alterar o destaque."),
+  });
+  const publicar = useMutation({
+    mutationFn: (v: { id: string; publicado: boolean }) => fnPublicar({ data: v }),
+    onSuccess: (_r, v) => {
+      toast.success(v.publicado ? "Anúncio no ar." : "Anúncio fora do ar.");
+      atualizar();
+    },
+    onError: erro("Não foi possível alterar o anúncio."),
+  });
+  const vendido = useMutation({
+    mutationFn: (v: { id: string }) => fnVendido({ data: v }),
+    onSuccess: () => {
+      toast.success("Marcado como vendido e retirado do site.");
+      atualizar();
+    },
+    onError: erro("Não foi possível marcar como vendido."),
+  });
+  const duplicar = useMutation({
+    mutationFn: (v: { id: string }) => fnDuplicar({ data: v }),
+    onSuccess: () => {
+      toast.success("Cópia criada fora do ar.");
+      atualizar();
+    },
+    onError: erro("Não foi possível duplicar."),
+  });
+  const excluir = useMutation({
+    mutationFn: (v: { id: string }) => fnExcluir({ data: v }),
+    onSuccess: () => {
+      toast.success("Anúncio excluído.");
+      setParaExcluir(null);
+      atualizar();
+    },
+    onError: erro("Não foi possível excluir."),
+  });
+  const ordem = useMutation({
+    mutationFn: (v: { id: string; ordem: number | null }) => fnOrdem({ data: v }),
+    onSuccess: () => {
+      toast.success("Ordem de exibição salva.");
+      setParaOrdem(null);
+      atualizar();
+    },
+    onError: erro("Não foi possível salvar a ordem."),
+  });
+
+  const totalDestaques = todos.filter((e) => e.destaque).length;
+  const listaSemCapacidade = todos.filter((e) => semCapacidade(e.tecnicos as Record<string, unknown> | null));
+
+  const contagem = useMemo(() => {
+    const c: Record<AbaAnuncios, number> = { "no-ar": 0, rascunhos: drafts.length, analise: 0, fora: 0, todos: todos.length };
+    for (const e of todos) c[abaDoAnuncio(e)] += 1;
+    return c;
+  }, [todos, drafts.length]);
+
+  const lista = todos.filter((e) => {
+    if (aba !== "todos" && abaDoAnuncio(e) !== aba) return false;
+    if (tema !== TODOS && !e.setores.includes(tema)) return false;
+    return matchesSearch(
+      { titulo: e.titulo ?? undefined, fabricante: e.fabricante, modelo: e.modelo, cidade: e.cidade ?? undefined, estado: e.estado },
+      busca,
+    );
+  });
+
+  function clicarEstrela(e: Anuncio) {
+    if (!podeDestacar(totalDestaques, e.destaque, MAX_DESTAQUES)) {
+      toast.error("Você já tem 4 destaques. Tire um antes de adicionar outro.");
+      return;
+    }
+    destaque.mutate({ id: e.id, destaque: !e.destaque });
+  }
+
+  const ocupado = destaque.isPending || publicar.isPending || vendido.isPending || duplicar.isPending;
+
+  const [exportando, setExportando] = useState(false);
+  async function exportar() {
+    setExportando(true);
+    try {
+      const { gerarPlanilha } = await import("@/lib/exportar-planilha");
+      const blob = await gerarPlanilha(lista);
+      const dia = new Date().toISOString().slice(0, 10);
+      const r = await salvarArquivo(blob, `anuncios-${aba}-${dia}.xlsx`);
+      if (r !== "cancelado") toast.success("Planilha pronta.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível gerar a planilha.");
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  async function copiarResposta(e: Anuncio) {
+    try {
+      await navigator.clipboard.writeText(whatsappReply(e));
+      toast.success("Copiado");
+    } catch {
+      toast.error("Não foi possível copiar. Permita o acesso à área de transferência.");
+    }
+  }
+
+  function Estrela({ e }: { e: Anuncio }) {
+    return (
+      <button
+        type="button"
+        onClick={() => clicarEstrela(e)}
+        disabled={ocupado}
+        aria-label={e.destaque ? "Remover destaque" : "Destacar"}
+        aria-pressed={e.destaque}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-metal transition-colors hover:bg-primary-soft hover:text-primary disabled:opacity-50"
+      >
+        <Star className={cn("h-5 w-5", e.destaque && "fill-primary text-primary")} />
+      </button>
+    );
+  }
+
+  function Menu({ e }: { e: Anuncio }) {
+    const noAr = abaDoAnuncio(e) === "no-ar";
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-full" aria-label="Mais ações">
+            <MoreHorizontal className="h-5 w-5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem onSelect={() => void compartilharNoWhats(whatsappReply(e), e.titulo ?? undefined)}>Compartilhar no WhatsApp</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void copiarResposta(e)}>Copiar resposta para WhatsApp</DropdownMenuItem>
+          <DropdownMenuItem className="xl:hidden" onSelect={() => duplicar.mutate({ id: e.id })}>
+            Duplicar
+          </DropdownMenuItem>
+          <DropdownMenuItem className="xl:hidden" asChild>
+            <Link to="/equipamento/$id" params={{ id: equipmentLinkParam(e) }} target="_blank" rel="noreferrer">Ver no site</Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator className="xl:hidden" />
+          {e.status !== "vendido" && (
+            <DropdownMenuItem onSelect={() => vendido.mutate({ id: e.id })}>Marcar como vendido</DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={() => publicar.mutate({ id: e.id, publicado: !noAr })}>
+            {noAr ? "Tirar do ar" : "Colocar no ar"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => fixar.mutate({ id: e.id, fixar: e.ordem_exibicao == null })}>
+            {e.ordem_exibicao == null ? "Fixar no topo" : "Desafixar"}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              setOrdemValor(e.ordem_exibicao ? String(e.ordem_exibicao) : "");
+              setParaOrdem(e);
+            }}
+          >
+            Definir ordem de exibição
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setParaExcluir(e)}>
+            Excluir
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  const nomeDe = (e: Anuncio) => e.titulo?.trim() || tituloAnuncio(e.fabricante, e.modelo);
+  const temaDe = (e: Anuncio) => THEMES.find((t) => e.setores.includes(t)) ?? e.setores[0] ?? "—";
+
+  function Etiqueta({ e }: { e: Anuncio }) {
+    const a = abaDoAnuncio(e);
+    return (
+      <span
+        className={cn(
+          "inline-block w-fit shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
+          a === "no-ar" ? "bg-primary/10 text-primary" : a === "analise" ? "bg-graphite/10 text-graphite" : "bg-muted text-metal",
+        )}
+      >
+        {situacaoLabel(e)}
+      </span>
+    );
+  }
+
+  function Capa({ e, className }: { e: Anuncio; className: string }) {
+    return e.capaUrl ? (
+      <img src={e.capaUrl} alt="" loading="lazy" className={cn("shrink-0 rounded-xl object-cover", className)} />
+    ) : (
+      <div className={cn("grid shrink-0 place-items-center rounded-xl bg-muted text-metal", className)}>
+        <ImageIcon className="h-5 w-5" strokeWidth={1.6} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-w-0 pb-24 md:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold text-graphite">Anúncios</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            className="h-11 shrink-0 rounded-2xl"
+            disabled={exportando || lista.length === 0}
+            onClick={() => void exportar()}
+          >
+            <FileSpreadsheet className="mr-1 h-4 w-4" /> {exportando ? "Gerando…" : "Exportar planilha"}
+          </Button>
+          <Button asChild className="hidden h-11 shrink-0 rounded-2xl md:inline-flex">
+            <Link to="/admin/equipamentos" search={{}}>
+              <Plus className="mr-1 h-4 w-4" /> Novo anúncio
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      {listaSemCapacidade.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setVerSemCapacidade(true)}
+          className="mt-4 text-sm font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {listaSemCapacidade.length} {listaSemCapacidade.length === 1 ? "anúncio sem capacidade" : "anúncios sem capacidade"}
+        </button>
+      )}
+      <Dialog open={verSemCapacidade} onOpenChange={setVerSemCapacidade}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Anúncios sem capacidade</DialogTitle>
+            <DialogDescription>Sem o item "Capacidade" ou com um valor que não deu para ler (ex.: 5.000 L, 3.000 unid/h).</DialogDescription>
+          </DialogHeader>
+          <ul className="divide-y divide-border">
+            {listaSemCapacidade.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="min-w-0 break-words text-sm text-graphite">{nomeDe(e)}</span>
+                <Link to="/admin/equipamentos" search={{ id: e.id }} className="shrink-0 text-sm font-medium text-primary hover:underline">
+                  Editar
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+
+      <div className="mt-5 sm:max-w-xs">
+        <Select
+          value={aba}
+          onValueChange={(v) => void navigate({ search: v === "no-ar" ? {} : { aba: v as AbaAnuncios }, replace: true })}
+        >
+          <SelectTrigger className="!h-11 w-full min-w-0 rounded-2xl" aria-label="Situação dos anúncios">
+            <span className="truncate">
+              <span className="text-metal">Situação:</span>{" "}
+              <span className="font-semibold text-graphite">{ABA_LABEL[aba]}</span>{" "}
+              <span className="text-metal">({contagem[aba]})</span>
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            {ABAS.map((a) => (
+              <SelectItem key={a} value={a}>
+                {ABA_LABEL[a]} ({contagem[a]})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {aba === "rascunhos" ? (
+        <div className="mt-5">
+          <RascunhosPanel />
+        </div>
+      ) : aba === "analise" ? (
+        <div className="mt-5">
+          <AnalisePanel />
+        </div>
+      ) : (
+        <>
+          <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,260px)]">
+            <div className="relative min-w-0">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={busca}
+                onChange={(ev) => setBusca(ev.target.value)}
+                placeholder="Buscar por título, fabricante, modelo ou cidade"
+                aria-label="Buscar por título, fabricante, modelo ou cidade"
+                className="h-11 rounded-2xl pl-11 pr-11"
+              />
+              {busca !== "" && (
+                <button
+                  type="button"
+                  onClick={() => setBusca("")}
+                  aria-label="Limpar busca"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-metal hover:bg-muted hover:text-graphite"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <Select value={tema} onValueChange={setTema}>
+              <SelectTrigger className="!h-11 w-full min-w-0 rounded-2xl" aria-label="Tema">
+                <SelectValue placeholder="Tema" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={TODOS}>Todos os temas</SelectItem>
+                {THEMES.map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {isLoading ? (
+            <p className="mt-6 text-sm text-metal">Carregando anúncios…</p>
+          ) : lista.length === 0 ? (
+            <p className="mt-6 rounded-3xl border border-border bg-surface p-5 text-sm text-metal shadow-soft">
+              Nenhum anúncio encontrado.
+            </p>
+          ) : (
+            <>
+              {/* Computador: tabela */}
+              <div className="mt-5 hidden overflow-hidden rounded-3xl border border-border bg-surface shadow-soft xl:block">
+                <table className="w-full table-fixed text-sm">
+                  <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-metal">
+                    <tr>
+                      <th className="w-[72px] px-4 py-3" />
+                      <th className="px-2 py-3 font-medium">Título</th>
+                      <th className="w-[190px] px-2 py-3 font-medium">Preço</th>
+                      <th className="w-[130px] px-2 py-3 font-medium">Situação</th>
+                      <th className="w-[88px] px-2 py-3 text-center font-medium normal-case">WhatsApp</th>
+                      <th className="w-[56px] px-1 py-3 font-medium">
+                        <span className="sr-only">Destaque</span>
+                      </th>
+                      <th className="w-[280px] px-4 py-3 text-right font-medium">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {lista.map((e) => (
+                      <tr key={e.id} className="align-middle">
+                        <td className="px-4 py-3">
+                          <Capa e={e} className="h-12 w-12" />
+                        </td>
+                        <td className="min-w-0 px-2 py-3">
+                          <p className="truncate font-medium text-graphite">{nomeDe(e)}</p>
+                          <p className="truncate text-xs text-metal">
+                            {temaDe(e)} · {e.estado}
+                          </p>
+                        </td>
+                        <td className="px-2 py-3 text-graphite"><p className="truncate">{precoAnuncio(e)}</p><InfoComissao e={e} /></td>
+                        <td className="px-2 py-3">
+                          <Etiqueta e={e} />
+                        </td>
+                        <td className="px-2 py-3 text-center tabular-nums text-metal">{e.whatsappCliques}</td>
+                        <td className="px-1 py-3">
+                          <Estrela e={e} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button asChild variant="outline" size="sm" className="rounded-full">
+                              <Link to="/admin/equipamentos" search={{ id: e.id }}>Editar</Link>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="rounded-full"
+                              disabled={ocupado}
+                              onClick={() => duplicar.mutate({ id: e.id })}
+                            >
+                              Duplicar
+                            </Button>
+                            <Button asChild variant="ghost" size="icon" className="h-9 w-9 rounded-full" title="Ver no site">
+                              <Link to="/equipamento/$id" params={{ id: equipmentLinkParam(e) }} target="_blank" rel="noreferrer" aria-label="Ver no site">
+                                <ExternalLink className="h-4 w-4" />
+                              </Link>
+                            </Button>
+                            <Menu e={e} />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Celular: cartões */}
+              <ul className="mt-5 space-y-3 xl:hidden">
+                {lista.map((e) => (
+                  <li key={e.id} className="flex min-w-0 gap-3 rounded-3xl border border-border bg-surface p-3 shadow-soft">
+                    <Capa e={e} className="h-20 w-20" />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 break-words text-sm font-medium leading-5 text-graphite">{nomeDe(e)}</p>
+                      <p className="mt-0.5 truncate text-xs text-metal">
+                        {temaDe(e)} · {e.estado}
+                      </p>
+                      <p className="mt-1 text-xs text-metal">WhatsApp: {e.whatsappCliques} cliques</p>
+                      <InfoComissao e={e} />
+                      <div className="mt-2 flex min-w-0 items-center gap-1">
+                        <Etiqueta e={e} />
+                        <span className="ml-auto" />
+                        <Estrela e={e} />
+                        <Button asChild variant="outline" size="sm" className="h-9 rounded-full">
+                          <Link to="/admin/equipamentos" search={{ id: e.id }}>Editar</Link>
+                        </Button>
+                        <Menu e={e} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+
+      <Button
+        asChild
+        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 h-14 rounded-full px-5 shadow-lg md:hidden"
+      >
+        <Link to="/admin/equipamentos" search={{}}>
+          <Plus className="mr-1 h-5 w-5" /> Novo anúncio
+        </Link>
+      </Button>
+
+      <Dialog open={paraOrdem !== null} onOpenChange={(o) => !o && setParaOrdem(null)}>
+        <DialogContent className="rounded-3xl">
+          <DialogHeader>
+            <DialogTitle>Ordem de exibição</DialogTitle>
+            <DialogDescription>
+              1 aparece primeiro no site (depois dos destaques). Deixe vazio para seguir pelos mais recentes.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            value={ordemValor}
+            onChange={(ev) => setOrdemValor(ev.target.value)}
+            placeholder="—"
+            className="h-11 rounded-2xl"
+            aria-label="Ordem de exibição"
+          />
+          <DialogFooter>
+            <Button variant="outline" className="rounded-2xl" onClick={() => setParaOrdem(null)}>Cancelar</Button>
+            <Button
+              className="rounded-2xl"
+              disabled={ordem.isPending}
+              onClick={() => {
+                if (!paraOrdem) return;
+                const v = ordemValor.trim();
+                const n = v === "" ? null : Math.max(1, Math.round(Number(v)));
+                if (n !== null && Number.isNaN(n)) return;
+                ordem.mutate({ id: paraOrdem.id, ordem: n });
+              }}
+            >
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={paraExcluir !== null} onOpenChange={(o) => !o && setParaExcluir(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir este anúncio?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {paraExcluir ? nomeDe(paraExcluir) : ""} será removido do site e do painel. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={excluir.isPending}
+              onClick={(ev) => {
+                ev.preventDefault();
+                if (paraExcluir) excluir.mutate({ id: paraExcluir.id });
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+
+/** Só admin: valor do cliente, comissão e ganho (ou piso em "Faça sua oferta"). */
+function InfoComissao({ e }: { e: { valorCliente?: number | null; comissaoPct?: number | null; preco_min: number | null; modo_preco?: string | null } }) {
+  if (e.valorCliente == null) return null;
+  if (e.modo_preco === "oferta") return <p className="truncate text-xs text-metal">Piso (valor do cliente): {formatarPreco(e.valorCliente)}</p>;
+  const g = ganhoComissao(e.preco_min, e.valorCliente);
+  return <p className="text-xs leading-4 text-metal">Cliente {formatarPreco(e.valorCliente)}{e.comissaoPct != null && ` · ${formatarPercentual(e.comissaoPct)}%`}{g && ` · Ganho ${formatarPreco(Math.round(g.valor * 100) / 100)}`}</p>;
+}

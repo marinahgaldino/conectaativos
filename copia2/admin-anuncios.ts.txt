@@ -1,0 +1,34 @@
+import { textoPreco, type DadosPreco } from "./promocao";
+
+export type AbaAnuncios = "no-ar" | "rascunhos" | "analise" | "fora" | "todos";
+
+export interface AnuncioSituacao {
+  publicado: boolean;
+  aprovacao: string;
+  status: string;
+}
+
+/** Em qual aba (além de "Todos") um anúncio do banco aparece. */
+export function abaDoAnuncio(a: AnuncioSituacao): Exclude<AbaAnuncios, "rascunhos" | "todos"> {
+  if (a.aprovacao === "pendente") return "analise";
+  if (a.publicado && a.aprovacao !== "recusado" && a.status !== "vendido") return "no-ar";
+  return "fora";
+}
+
+export function situacaoLabel(a: AnuncioSituacao): string {
+  const aba = abaDoAnuncio(a);
+  if (aba === "analise") return "Em análise";
+  if (aba === "no-ar") return a.status === "reservado" ? "No ar · Reservado" : "No ar";
+  if (a.status === "vendido") return "Vendido";
+  if (a.aprovacao === "recusado") return "Recusado";
+  return "Fora do ar";
+}
+
+export function precoAnuncio(a: DadosPreco): string {
+  return textoPreco(a);
+}
+
+/** Pode ligar o destaque? Desligar sempre pode. */
+export function podeDestacar(totalDestaques: number, jaDestacado: boolean, max = 4): boolean {
+  return jaDestacado || totalDestaques < max;
+}
