@@ -1,0 +1,64 @@
+// Envia texto pelo número da Dra. (API oficial). Só a equipe (e_admin) pode chamar.
+// YCloud (padrão): YCLOUD_API_KEY e WHATSAPP_NUMERO (número da Dra., ex. +5519900000000).
+// Meta direta (WHATSAPP_PROVEDOR=meta): WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID (opcional: WHATSAPP_GRAPH_VERSION).
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ erro: "método não aceito" }, 405);
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const usuario = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data: admin } = await usuario.rpc("e_admin");
+  if (admin !== true) return json({ erro: "Só a equipe pode enviar." }, 403);
+
+  const provedor = (Deno.env.get("WHATSAPP_PROVEDOR") ?? "ycloud").toLowerCase();
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  const phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  const ycKey = Deno.env.get("YCLOUD_API_KEY");
+  const meuNumero = Deno.env.get("WHATSAPP_NUMERO");
+  if (provedor === "meta" ? !token || !phoneId : !ycKey || !meuNumero) return json({ erro: "WhatsApp ainda não conectado." }, 409);
+
+  const { telefone, texto } = await req.json().catch(() => ({}));
+  const tel = String(telefone ?? "").replace(/\D/g, "");
+  const msg = String(texto ?? "").trim();
+  if (tel.length < 10 || !msg) return json({ erro: "Telefone ou texto vazio." }, 400);
+
+  const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  let ok = false, waId: string | null = null, extId: string | null = null, erro: string | null = null, status = "enviada";
+  if (provedor === "meta") {
+    const versao = Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "v23.0";
+    const r = await fetch(`https://graph.facebook.com/${versao}/${phoneId}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: tel, type: "text", text: { body: msg, preview_url: true } }),
+    });
+    const resp = await r.json().catch(() => ({}));
+    ok = r.ok; waId = resp?.messages?.[0]?.id ?? null;
+    erro = r.ok ? null : (resp?.error?.error_data?.details ?? resp?.error?.message ?? `Erro ${r.status}`);
+  } else {
+    const r = await fetch("https://api.ycloud.com/v2/whatsapp/messages/sendDirectly", {
+      method: "POST",
+      headers: { "X-API-Key": ycKey!, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: `+${meuNumero!.replace(/\D/g, "")}`, to: `+${tel}`, type: "text", text: { body: msg } }),
+    });
+    const resp = await r.json().catch(() => ({}));
+    ok = r.ok && resp?.status !== "failed";
+    waId = resp?.wamid ?? null; extId = resp?.id ?? null;
+    status = resp?.status === "accepted" ? "enviando" : "enviada";
+    erro = ok ? null : (resp?.whatsappApiError?.message ?? resp?.errorMessage ?? resp?.error?.message ?? `Erro ${r.status}`);
+  }
+  const { data, error } = await db.from("whatsapp_mensagens").insert({
+    telefone: tel, direcao: "saida", texto: msg, tipo: "text", origem: "app",
+    status: ok ? status : "falhou", wa_id: waId, ext_id: extId, erro,
+  }).select().single();
+  if (error) return json({ erro: error.message }, 500);
+  if (!ok) return json({ erro, mensagem: data }, 502);
+  return json({ mensagem: data });
+});

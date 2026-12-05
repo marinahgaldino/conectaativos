@@ -1,0 +1,351 @@
+// Webhook da API oficial do WhatsApp (Meta). Recebe mensagens, status de entrega,
+// ecos do app WhatsApp Business no celular (coexistência) e o histórico inicial.
+// Funciona com a YCloud (parceira oficial; padrão) ou com a Meta direta (WHATSAPP_PROVEDOR=meta).
+// Segredos (cadastrados pela Ma no Supabase):
+//   YCloud: YCLOUD_WEBHOOK_SECRET (o "secret" do endpoint, começa com whsec_)
+//   Meta:   WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const digitos = (t: unknown) => String(t ?? "").replace(/\D/g, "");
+const quando = (ts: unknown) => new Date(Number(ts) * 1000 || Date.now()).toISOString();
+
+function textoDe(m: Record<string, any>): string {
+  switch (m.type) {
+    case "text": return m.text?.body ?? "";
+    case "image": return m.image?.caption ? `[foto] ${m.image.caption}` : "[foto]";
+    case "video": return m.video?.caption ? `[vídeo] ${m.video.caption}` : "[vídeo]";
+    case "audio": return "[áudio]";
+    case "document": return `[documento] ${m.document?.filename ?? ""}`.trim();
+    case "sticker": return "[figurinha]";
+    case "location": return "[localização]";
+    case "contacts": return "[contato]";
+    case "reaction": return `[reação ${m.reaction?.emoji ?? ""}]`.trim();
+    case "button": return m.button?.text ?? "[botão]";
+    case "interactive": return m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "[resposta]";
+    default: return `[${m.type ?? "mensagem"}]`;
+  }
+}
+
+async function assinaturaOk(corpo: string, cabecalho: string | null): Promise<boolean> {
+  const segredo = Deno.env.get("WHATSAPP_APP_SECRET");
+  if (!segredo || !cabecalho?.startsWith("sha256=")) return false;
+  const chave = await crypto.subtle.importKey("raw", new TextEncoder().encode(segredo), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", chave, new TextEncoder().encode(corpo)));
+  const hex = [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const recebido = cabecalho.slice(7);
+  if (hex.length !== recebido.length) return false;
+  let dif = 0;
+  for (let i = 0; i < hex.length; i++) dif |= hex.charCodeAt(i) ^ recebido.charCodeAt(i);
+  return dif === 0;
+}
+
+const STATUS: Record<string, string> = { accepted: "enviando", sent: "enviada", delivered: "entregue", read: "lida", failed: "falhou" };
+const ORDEM = ["enviando", "enviada", "entregue", "lida"];
+
+type Linha = { telefone: string; direcao: "entrada" | "saida"; texto: string; tipo: string; em: string; wa_id: string; ext_id?: string | null; nome_perfil?: string | null; origem: string; status?: string | null; raw: unknown };
+
+async function guardar(linhas: Linha[]) {
+  if (!linhas.length) return;
+  const { error } = await db.from("whatsapp_mensagens").upsert(linhas, { onConflict: "wa_id", ignoreDuplicates: true });
+  if (error) console.error("guardar", error.message);
+}
+
+// ---------- YCloud ----------
+async function assinaturaYCloudOk(corpo: string, cabecalho: string | null): Promise<boolean> {
+  const segredo = Deno.env.get("YCLOUD_WEBHOOK_SECRET");
+  if (!segredo || !cabecalho) return false;
+  const partes = Object.fromEntries(cabecalho.split(",").map((p) => p.trim().split("=") as [string, string]));
+  const t = partes["t"], s = partes["s"];
+  if (!t || !s || Math.abs(Date.now() / 1000 - Number(t)) > 600) return false;
+  const chave = await crypto.subtle.importKey("raw", new TextEncoder().encode(segredo), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", chave, new TextEncoder().encode(`${t}.${corpo}`)));
+  const hex = [...sig].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hex.length !== s.length) return false;
+  let dif = 0;
+  for (let i = 0; i < hex.length; i++) dif |= hex.charCodeAt(i) ^ s.charCodeAt(i);
+  return dif === 0;
+}
+
+const iso = (t: unknown) => (typeof t === "string" && t ? new Date(t).toISOString() : new Date().toISOString());
+
+function entradaYCloud(m: any, origem: string): Linha {
+  return { telefone: digitos(m.from), direcao: "entrada", texto: textoDe(m), tipo: m.type ?? "text", em: iso(m.sendTime ?? m.createTime),
+    wa_id: m.wamid ?? m.id, ext_id: m.id ?? null, nome_perfil: m.customerProfile?.name ?? null, origem, raw: m };
+}
+function saidaYCloud(m: any, origem: string): Linha {
+  return { telefone: digitos(m.to), direcao: "saida", texto: textoDe(m), tipo: m.type ?? "text", em: iso(m.sendTime ?? m.createTime),
+    wa_id: m.wamid ?? m.id, ext_id: m.id ?? null, origem, status: STATUS[m.status] ?? "enviada", raw: m };
+}
+
+async function processarYCloud(ev: any) {
+  const tipo = String(ev?.type ?? "");
+  if (tipo === "whatsapp.inbound_message.received") {
+    await guardar([entradaYCloud(ev.whatsappInboundMessage ?? {}, "webhook")]);
+  } else if (tipo === "whatsapp.smb.message.echoes" || tipo === "whatsapp.smb.message.created") {
+    // Mensagens que a Dra. mandou pelo app WhatsApp Business no celular.
+    await guardar([saidaYCloud(ev.whatsappMessage ?? {}, "celular")]);
+  } else if (tipo === "whatsapp.smb.history") {
+    if (ev.whatsappInboundMessage) await guardar([entradaYCloud(ev.whatsappInboundMessage, "historico")]);
+    if (ev.whatsappMessage) await guardar([saidaYCloud(ev.whatsappMessage, "historico")]);
+  } else if (tipo === "whatsapp.message.updated") {
+    const m = ev.whatsappMessage ?? {};
+    const novo = STATUS[m.status];
+    if (!novo) return;
+    let atual: { id: string; status: string | null } | null = null;
+    if (m.wamid) atual = (await db.from("whatsapp_mensagens").select("id,status").eq("wa_id", m.wamid).maybeSingle()).data;
+    if (!atual && m.id) atual = (await db.from("whatsapp_mensagens").select("id,status").eq("ext_id", m.id).maybeSingle()).data;
+    if (!atual) return;
+    if (novo !== "falhou" && ORDEM.indexOf(atual.status ?? "") >= ORDEM.indexOf(novo)) return;
+    await db.from("whatsapp_mensagens").update({ status: novo, wa_id: m.wamid ?? undefined, erro: m.errorMessage ?? null }).eq("id", atual.id);
+  }
+}
+
+
+// ---------- Boas-vindas com botões (número novo, que não é tutor) ----------
+const BOAS_VINDAS = "Oii! Que bom ter você por aqui 🐾 Aqui é a equipe da Dra. Camila Voloch, médica veterinária comportamental.\n\nComo podemos te ajudar?";
+const SITE = "https://camilavoloch.vet";
+const ACESSO = "\n\nSe pedir para entrar, use seu e-mail ou celular cadastrado 💙";
+/** Respostas de cada opção (texto com o link certo). */
+const RESPOSTAS: Record<string, string> = {
+  bv_outro: "Pode escrever sua mensagem por aqui 😊 A Dra. Camila responde pessoalmente em até 24 h.",
+  // Primeira consulta
+  pc_agendar: `Que bom! 💙 Para agendar a primeira consulta, faça o pré-cadastro por aqui:\n${SITE}/pre-cadastro\n\nA Dra. Camila analisa o caso e te retorna com a proposta em até 24 h.`,
+  pc_como: `Aqui você vê como funciona o atendimento e as modalidades (domiciliar, online e no HV Estimma):\n${SITE}/valores\n\nQuando quiser agendar, é só fazer o pré-cadastro: ${SITE}/pre-cadastro`,
+  pc_dra: "Pode escrever sua mensagem por aqui 😊 A Dra. Camila responde pessoalmente em até 24 h.",
+  // Já sou paciente
+  pa_renovacao: `Para a receita do remédio que já toma, peça por aqui que a Dra. recebe na hora:\n${SITE}/tutor/solicitacoes?tipo=renovacao_receita${ACESSO}`,
+  pa_receita_nova: `Para receita de um remédio novo, peça por aqui:\n${SITE}/tutor/solicitacoes?tipo=receita_nao_controlada${ACESSO}`,
+  pa_exame: `Para pedido de exame, peça por aqui:\n${SITE}/tutor/solicitacoes?tipo=pedido_exame${ACESSO}`,
+  pa_duvida: `Mande sua dúvida para a Dra. por aqui:\n${SITE}/tutor/solicitacoes?tipo=duvida${ACESSO}`,
+  pa_remarcar: `Para remarcar a consulta, peça por aqui:\n${SITE}/tutor/solicitacoes?tipo=reagendar${ACESSO}`,
+  pa_retorno: `Para agendar o retorno, escolha por aqui:\n${SITE}/tutor/agendar${ACESSO}`,
+  pa_pagamento: `Seus pagamentos e links ficam aqui:\n${SITE}/tutor/pagamentos${ACESSO}`,
+  pa_sos: `Para urgência, abra o SOS por aqui que a Dra. é avisada na hora:\n${SITE}/tutor/solicitacoes?tipo=sos\n\n⚠️ Se for uma emergência grave (sangramento, convulsão, intoxicação), procure um pronto-socorro veterinário imediatamente.`,
+  pa_acesso: "Sem problema! Responda aqui com seu nome completo e o nome do pet que a gente libera seu acesso ao app 💙",
+  pa_outro: "Pode escrever sua mensagem por aqui 😊 A Dra. Camila responde pessoalmente em até 24 h.",
+};
+
+/** Listas de assuntos (mensagem com o botão "Ver assuntos"). */
+const LISTAS: Record<string, { texto: string; botao: string; linhas: { id: string; title: string; description?: string }[] }> = {
+  bv_primeira: {
+    texto: "Que bom! 💙 Escolha uma opção:", botao: "Ver opções",
+    linhas: [
+      { id: "pc_agendar", title: "Quero agendar", description: "Pré-cadastro para a primeira consulta" },
+      { id: "pc_como", title: "Como funciona", description: "Atendimento e modalidades" },
+      { id: "pc_dra", title: "Falar com a Dra." },
+    ],
+  },
+  bv_paciente: {
+    texto: "Oii! 💙 Qual é o assunto?", botao: "Ver assuntos",
+    linhas: [
+      { id: "pa_renovacao", title: "Receita (já toma)", description: "Renovar a receita do remédio atual" },
+      { id: "pa_receita_nova", title: "Receita (remédio novo)" },
+      { id: "pa_exame", title: "Pedido de exame" },
+      { id: "pa_duvida", title: "Dúvida para a Dra." },
+      { id: "pa_remarcar", title: "Remarcar consulta" },
+      { id: "pa_retorno", title: "Agendar retorno" },
+      { id: "pa_pagamento", title: "Pagamento" },
+      { id: "pa_sos", title: "Urgência (SOS)" },
+      { id: "pa_acesso", title: "Não tenho acesso ao app" },
+      { id: "pa_outro", title: "Outro assunto" },
+    ],
+  },
+};
+
+const normalizar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+/** Quem digita o nome de uma opção (ex.: "não tenho acesso") é tratado como se tivesse tocado nela. */
+function opcaoDigitada(texto: string): string | null {
+  const t = normalizar(texto);
+  if (t.length < 5 || t.length > 40) return null;
+  const todas: { id: string; title: string }[] = [
+    { id: "bv_primeira", title: "Primeira consulta" }, { id: "bv_paciente", title: "Já sou paciente" }, { id: "bv_outro", title: "Outro assunto" },
+    ...Object.values(LISTAS).flatMap((l) => l.linhas),
+  ];
+  const achou = todas.filter((o) => { const n = normalizar(o.title); return n === t || n.startsWith(t); });
+  return new Set(achou.map((o) => normalizar(o.title))).size === 1 ? achou[0]!.id : null;
+}
+
+async function enviarWhats(para: string, payload: Record<string, unknown>, textoRegistro: string) {
+  const token = Deno.env.get("WHATSAPP_TOKEN"), phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  if (!token || !phoneId) return;
+  const versao = Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "v23.0";
+  const r = await fetch(`https://graph.facebook.com/${versao}/${phoneId}/messages`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: para, ...payload }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error("enviar boas-vindas", d?.error?.message); return; }
+  await guardar([{ telefone: para, direcao: "saida", texto: textoRegistro, tipo: String(payload.type ?? "text"), em: new Date().toISOString(),
+    wa_id: d?.messages?.[0]?.id ?? crypto.randomUUID(), origem: "app", status: "enviada", raw: d }]);
+}
+
+let telsTutores: { em: number; set: Set<string> } | null = null;
+async function ehTutor(tel: string): Promise<boolean> {
+  if (!telsTutores || Date.now() - telsTutores.em > 5 * 60 * 1000) {
+    const { data } = await db.from("tutores").select("telefone");
+    telsTutores = { em: Date.now(), set: new Set((data ?? []).map((t: any) => digitos(t.telefone).slice(-8)).filter((x: string) => x.length === 8)) };
+  }
+  return telsTutores.set.has(tel.slice(-8));
+}
+
+/** Primeira mensagem de um número novo (sem conversa antes e fora do cadastro): manda as opções. Resposta de botão: manda o texto da opção. */
+async function boasVindas(m: any) {
+  const tel = digitos(m.from);
+  if (!tel) return;
+  const opcao = m.type === "interactive" ? (m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id) : m.type === "text" ? opcaoDigitada(String(m.text?.body ?? "")) : null;
+  if (opcao && LISTAS[opcao]) {
+    const l = LISTAS[opcao];
+    await enviarWhats(tel, {
+      type: "interactive",
+      interactive: { type: "list", body: { text: l.texto }, action: { button: l.botao, sections: [{ title: "Opções", rows: l.linhas }] } },
+    }, `${l.texto}\n${l.linhas.map((x) => `• ${x.title}`).join("\n")}`);
+    return;
+  }
+  if (opcao && RESPOSTAS[opcao]) {
+    // Resposta com botões para voltar à lista ou ao menu inicial (a pessoa não fica sem opções).
+    const voltar = opcao.startsWith("pa_") ? { id: "bv_paciente", title: "Ver assuntos" } : opcao.startsWith("pc_") ? { id: "bv_primeira", title: "Ver opções" } : null;
+    // Respostas que levam ao app ganham o botão "Não tenho acesso" (no lugar de pedir para digitar).
+    const acesso = RESPOSTAS[opcao].includes(ACESSO) ? [{ id: "pa_acesso", title: "Não tenho acesso" }] : [];
+    const botoes = [...(voltar ? [voltar] : []), ...acesso, { id: "bv_menu", title: "Menu inicial" }];
+    await enviarWhats(tel, {
+      type: "interactive",
+      interactive: { type: "button", body: { text: RESPOSTAS[opcao] }, action: { buttons: botoes.map((b) => ({ type: "reply", reply: b })) } },
+    }, `${RESPOSTAS[opcao]}\n${botoes.map((b) => `[${b.title}]`).join(" ")}`);
+    return;
+  }
+  // Quem escrever "menu" (ou tocar em "Menu inicial") recebe as opções de novo (serve também para testar com qualquer número).
+  const pediuMenu = opcao === "bv_menu" || (m.type === "text" && String(m.text?.body ?? "").trim().toLowerCase() === "menu");
+  if (!pediuMenu) {
+    const { count } = await db.from("whatsapp_mensagens").select("id", { count: "exact", head: true }).eq("telefone", tel).neq("wa_id", m.id);
+    if ((count ?? 0) > 0 || (await ehTutor(tel))) return;
+  }
+  await enviarWhats(tel, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: BOAS_VINDAS },
+      action: { buttons: [
+        { type: "reply", reply: { id: "bv_primeira", title: "Primeira consulta" } },
+        { type: "reply", reply: { id: "bv_paciente", title: "Já sou paciente" } },
+        { type: "reply", reply: { id: "bv_outro", title: "Outro assunto" } },
+      ] },
+    },
+  }, BOAS_VINDAS + "\n[Primeira consulta] [Já sou paciente] [Outro assunto]");
+}
+
+// ---------- Mídias (foto, vídeo, áudio, documento, figurinha) ----------
+// Baixa da Meta com o token e guarda no Storage (bucket privado "whatsapp"); o painel mostra por link temporário.
+const MIDIA = ["image", "video", "audio", "document", "sticker"];
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/3gpp": "3gp", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr", "application/pdf": "pdf" };
+async function baixarMidia(waId: string, telefone: string, m: any) {
+  const info = m?.[m?.type];
+  const id = info?.id;
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  if (!id || !token || !MIDIA.includes(m?.type)) return;
+  const versao = Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "v23.0";
+  const auth = { Authorization: `Bearer ${token}` };
+  const meta = await fetch(`https://graph.facebook.com/${versao}/${id}`, { headers: auth }).then((r) => r.json()).catch(() => null);
+  const link = meta?.url ?? info?.url;
+  if (!link) { console.error("midia sem url", waId, meta?.error?.message); return; }
+  const arq = await fetch(link, { headers: auth });
+  if (!arq.ok) { console.error("midia download", waId, arq.status); return; }
+  const mime = (meta?.mime_type ?? info?.mime_type ?? arq.headers.get("content-type") ?? "application/octet-stream").split(";")[0].trim();
+  const bytes = new Uint8Array(await arq.arrayBuffer());
+  if (bytes.byteLength > 25 * 1024 * 1024) { console.error("midia grande demais", waId, bytes.byteLength); return; }
+  const nomeDoc = typeof info?.filename === "string" ? info.filename.replace(/[^\w.\-]+/g, "_").slice(-80) : "";
+  const path = `${telefone}/${waId.replace(/[^\w\-]+/g, "_")}${nomeDoc ? "_" + nomeDoc : "." + (EXT[mime] ?? "bin")}`;
+  const up = await db.storage.from("whatsapp").upload(path, bytes, { contentType: mime, upsert: true });
+  if (up.error) { console.error("midia upload", waId, up.error.message); return; }
+  await db.from("whatsapp_mensagens").update({ midia_path: path, midia_mime: mime }).eq("wa_id", waId);
+}
+function baixarMidias(linhas: { wa_id: string; telefone: string; raw: any }[]) {
+  const tarefas = linhas.filter((l) => MIDIA.includes(l.raw?.type)).map((l) => baixarMidia(l.wa_id, l.telefone, l.raw).catch((e) => console.error("midia", e instanceof Error ? e.message : e)));
+  if (!tarefas.length) return;
+  const todas = Promise.all(tarefas);
+  // Não segura a resposta para a Meta: termina em segundo plano.
+  // deno-lint-ignore no-explicit-any
+  const er = (globalThis as any).EdgeRuntime;
+  if (er?.waitUntil) er.waitUntil(todas);
+}
+
+// ---------- Meta direta ----------
+async function processar(corpo: any) {
+  for (const entry of corpo?.entry ?? []) {
+    for (const ch of entry?.changes ?? []) {
+      const v = ch?.value ?? {};
+      if (ch.field === "messages") {
+        const nomes = new Map<string, string>((v.contacts ?? []).map((c: any) => [digitos(c.wa_id), c.profile?.name ?? ""]));
+        const entrada = (v.messages ?? []).map((m: any) => ({
+          telefone: digitos(m.from), direcao: "entrada" as const, texto: textoDe(m), tipo: m.type ?? "text", em: quando(m.timestamp),
+          wa_id: m.id, nome_perfil: nomes.get(digitos(m.from)) || null, origem: "webhook", raw: m,
+        }));
+        await guardar(entrada);
+        baixarMidias(entrada);
+        for (const m of v.messages ?? []) {
+          try { await boasVindas(m); } catch (e) { console.error("boas-vindas", e instanceof Error ? e.message : e); }
+        }
+        for (const s of v.statuses ?? []) {
+          const novo = STATUS[s.status];
+          if (!novo) continue;
+          const { data: atual } = await db.from("whatsapp_mensagens").select("id,status").eq("wa_id", s.id).maybeSingle();
+          if (!atual) continue;
+          // Não volta status (ex.: "entregue" chegando depois de "lida").
+          if (novo !== "falhou" && ORDEM.indexOf(atual.status ?? "") >= ORDEM.indexOf(novo)) continue;
+          await db.from("whatsapp_mensagens").update({ status: novo, erro: s.errors?.[0]?.title ?? null }).eq("id", atual.id);
+        }
+      } else if (ch.field === "smb_message_echoes") {
+        // Mensagens que a Dra. mandou pelo app no celular.
+        const ecos = (v.message_echoes ?? []).map((m: any) => ({
+          telefone: digitos(m.to), direcao: "saida" as const, texto: textoDe(m), tipo: m.type ?? "text", em: quando(m.timestamp),
+          wa_id: m.id, origem: "celular", status: "enviada", raw: m,
+        }));
+        await guardar(ecos);
+        baixarMidias(ecos);
+      } else if (ch.field === "history") {
+        // Histórico de até 6 meses, enviado uma vez ao conectar.
+        const meu = digitos(v.metadata?.display_phone_number);
+        for (const h of v.history ?? []) {
+          for (const th of h.threads ?? []) {
+            const tel = digitos(th.id);
+            await guardar((th.messages ?? []).map((m: any) => {
+              const saida = digitos(m.from) === meu || (!!meu && digitos(m.from) !== tel);
+              return {
+                telefone: tel, direcao: saida ? "saida" : "entrada", texto: textoDe(m), tipo: m.type ?? "text", em: quando(m.timestamp),
+                wa_id: m.id, origem: "historico", status: saida ? "enviada" : null, raw: m,
+              };
+            }));
+          }
+        }
+      }
+    }
+  }
+}
+
+const provedor = (Deno.env.get("WHATSAPP_PROVEDOR") ?? "ycloud").toLowerCase();
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+  if (provedor !== "meta") {
+    if (req.method !== "POST") return new Response("ok", { status: 200 });
+    const corpo = await req.text();
+    if (!(await assinaturaYCloudOk(corpo, req.headers.get("ycloud-signature")))) return new Response("assinatura inválida", { status: 401 });
+    try { await processarYCloud(JSON.parse(corpo)); } catch (e) { console.error("webhook ycloud", e instanceof Error ? e.message : e); }
+    return new Response("ok", { status: 200 });
+  }
+  if (req.method === "GET") {
+    const ok = url.searchParams.get("hub.mode") === "subscribe" && !!Deno.env.get("WHATSAPP_VERIFY_TOKEN") &&
+      url.searchParams.get("hub.verify_token") === Deno.env.get("WHATSAPP_VERIFY_TOKEN");
+    return ok ? new Response(url.searchParams.get("hub.challenge") ?? "", { status: 200 }) : new Response("proibido", { status: 403 });
+  }
+  if (req.method !== "POST") return new Response("método não aceito", { status: 405 });
+  const corpo = await req.text();
+  if (!(await assinaturaOk(corpo, req.headers.get("x-hub-signature-256")))) return new Response("assinatura inválida", { status: 401 });
+  try {
+    await processar(JSON.parse(corpo));
+  } catch (e) {
+    console.error("webhook", e instanceof Error ? e.message : e);
+  }
+  // Sempre 200 rápido: a Meta reenvia se não receber.
+  return new Response("ok", { status: 200 });
+});

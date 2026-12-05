@@ -1,0 +1,108 @@
+// Diz à gestão se o número da Dra. já está ligado à API (sem expor segredos).
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+};
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const usuario = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const corpo = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+  let liberado = false;
+  if (corpo?.chave) {
+    // Chamada interna (banco/pg_net) com a chave de traducao_config.
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: cfg } = await db.from("traducao_config").select("chave").eq("id", 1).maybeSingle();
+    liberado = !!cfg?.chave && cfg.chave === corpo.chave;
+  }
+  if (!liberado) {
+    const { data: admin } = await usuario.rpc("e_admin");
+    if (admin !== true) return json({ erro: "Só a equipe." }, 403);
+  }
+  if ((Deno.env.get("WHATSAPP_PROVEDOR") ?? "ycloud").toLowerCase() !== "meta") {
+    const numero = Deno.env.get("WHATSAPP_NUMERO");
+    return json({ conectado: !!Deno.env.get("YCLOUD_API_KEY") && !!numero, numero });
+  }
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  const phoneId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  if (!token || !phoneId) return json({ conectado: false });
+  const versao = (typeof corpo?.versao === "string" && /^v\d+\.\d$/.test(corpo.versao) ? corpo.versao : null) ?? Deno.env.get("WHATSAPP_GRAPH_VERSION") ?? "v23.0";
+  const r = await fetch(`https://graph.facebook.com/${versao}/${phoneId}?fields=display_phone_number,verified_name`, { headers: { Authorization: `Bearer ${token}` } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return json({ conectado: false, erro: d?.error?.message ?? `Erro ${r.status}` });
+  const auth = { Authorization: `Bearer ${token}` };
+  if (corpo?.escopos) {
+    const g = await fetch(`https://graph.facebook.com/${versao}/debug_token?input_token=${token}`, { headers: { Authorization: `Bearer ${token}` } });
+    const gd = await g.json().catch(() => ({}));
+    return json({ escopos: (gd?.data?.granular_scopes ?? []).map((x: any) => ({ escopo: x.scope, ids: x.target_ids })), erro: gd?.error?.message });
+  }
+  // Mensagem de teste (só chamada interna com a chave): texto livre, dentro da janela de 24 h da conversa.
+  if (liberado && corpo?.teste?.para && corpo?.teste?.texto) {
+    const e = await fetch(`https://graph.facebook.com/${versao}/${phoneId}/messages`, {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: String(corpo.teste.para).replace(/\D/g, ""), type: "text", text: { body: String(corpo.teste.texto), preview_url: true } }),
+    });
+    const ed = await e.json().catch(() => ({}));
+    if (e.ok && ed?.messages?.[0]?.id) {
+      const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      await db.from("whatsapp_mensagens").upsert({ telefone: String(corpo.teste.para).replace(/\D/g, ""), direcao: "saida", texto: String(corpo.teste.texto), tipo: "text", em: new Date().toISOString(), wa_id: ed.messages[0].id, origem: "app", status: "enviada", raw: ed }, { onConflict: "wa_id", ignoreDuplicates: true });
+    }
+    return json(e.ok ? { ok: true, id: ed?.messages?.[0]?.id } : { erro: ed?.error?.message, codigo: ed?.error?.code });
+  }
+  // Coexistência: pede à Meta os contatos e o histórico (até 6 meses) do app do celular. Só vale nas 24 h após conectar e uma vez só.
+  // Baixa fotos/vídeos/áudios/documentos que ainda não estão no Storage (só chamada interna; a Meta guarda a mídia por ~30 dias).
+  if (liberado && corpo?.midias) {
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: linhas } = await db.from("whatsapp_mensagens").select("wa_id,telefone,tipo,raw")
+      .in("tipo", ["image", "video", "audio", "document", "sticker"]).is("midia_path", null)
+      .gte("em", new Date(Date.now() - 30 * 864e5).toISOString()).order("em", { ascending: false }).limit(Number(corpo.limite) || 40);
+    const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "application/pdf": "pdf" };
+    const res: Record<string, string> = {};
+    for (const l of linhas ?? []) {
+      try {
+        const m = l.raw as any, info = m?.[m?.type], id = info?.id;
+        if (!id) { res[l.wa_id] = "sem id"; continue; }
+        const meta = await fetch(`https://graph.facebook.com/${versao}/${id}`, { headers: auth }).then((r) => r.json()).catch(() => null);
+        const link = meta?.url ?? info?.url;
+        if (!link) { res[l.wa_id] = meta?.error?.message ?? "sem url"; continue; }
+        const arq = await fetch(link, { headers: auth });
+        if (!arq.ok) { res[l.wa_id] = `download ${arq.status}`; continue; }
+        const mime = (meta?.mime_type ?? info?.mime_type ?? "application/octet-stream").split(";")[0].trim();
+        const bytes = new Uint8Array(await arq.arrayBuffer());
+        if (bytes.byteLength > 25 * 1024 * 1024) { res[l.wa_id] = "grande demais"; continue; }
+        const nomeDoc = typeof info?.filename === "string" ? info.filename.replace(/[^\w.\-]+/g, "_").slice(-80) : "";
+        const path = `${l.telefone}/${String(l.wa_id).replace(/[^\w\-]+/g, "_")}${nomeDoc ? "_" + nomeDoc : "." + (EXT[mime] ?? "bin")}`;
+        const up = await db.storage.from("whatsapp").upload(path, bytes, { contentType: mime, upsert: true });
+        if (up.error) { res[l.wa_id] = up.error.message; continue; }
+        await db.from("whatsapp_mensagens").update({ midia_path: path, midia_mime: mime }).eq("wa_id", l.wa_id);
+        res[l.wa_id] = "ok";
+      } catch (e) { res[l.wa_id] = e instanceof Error ? e.message : "erro"; }
+    }
+    return json({ midias: res });
+  }
+  if (corpo?.sincronizar) {
+    const out: Record<string, unknown> = {};
+    for (const tipo of ["smb_app_state_sync", "history"]) {
+      const s = await fetch(`https://graph.facebook.com/${versao}/${phoneId}/smb_app_data`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", sync_type: tipo }),
+      });
+      const sd = await s.json().catch(() => ({}));
+      out[tipo] = s.ok ? sd : { erro: sd?.error?.message, codigo: sd?.error?.code };
+    }
+    return json(out);
+  }
+  // Liga a conta do WhatsApp (WABA) ao app para os webhooks chegarem (POST /{waba}/subscribed_apps).
+  if (corpo?.assinar && corpo?.waba) {
+    const a = await fetch(`https://graph.facebook.com/${versao}/${corpo.waba}/subscribed_apps`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    const ad = await a.json().catch(() => ({}));
+    const l = await fetch(`https://graph.facebook.com/${versao}/${corpo.waba}/subscribed_apps`, { headers: { Authorization: `Bearer ${token}` } });
+    const ld = await l.json().catch(() => ({}));
+    return json({ conectado: true, numero: d.display_phone_number, nome: d.verified_name, assinatura: a.ok ? ad : { erro: ad?.error?.message }, apps: (ld?.data ?? []).map((x: any) => x?.whatsapp_business_api_data?.name ?? x?.whatsapp_business_api_data?.id) });
+  }
+  return json({ conectado: true, numero: d.display_phone_number, nome: d.verified_name });
+});

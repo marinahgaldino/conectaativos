@@ -1,0 +1,70 @@
+/** WhatsApp da Dra. (API oficial da Meta) no Supabase: mensagens chegam pelo webhook; envio pela função whatsapp-enviar. */
+import type { Repositorio } from "./repository";
+import { supabase } from "./supabase";
+import type { WhatsConversa, WhatsMensagem } from "./types";
+
+const txt = (v: unknown) => (typeof v === "string" ? v : "");
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function msg(r: any): WhatsMensagem {
+  return {
+    id: txt(r.id),
+    telefone: txt(r.telefone),
+    direcao: r.direcao === "saida" ? "saida" : "entrada",
+    texto: txt(r.texto),
+    em: txt(r.em),
+    status: (txt(r.status) || undefined) as WhatsMensagem["status"],
+    nomePerfil: txt(r.nome_perfil) || undefined,
+    midiaPath: txt(r.midia_path) || undefined,
+    midiaMime: txt(r.midia_mime) || undefined,
+    tipo: txt(r.tipo) || undefined,
+  };
+}
+
+async function erroDaFuncao(e: unknown): Promise<string> {
+  const ctx = (e as { context?: Response } | null)?.context;
+  const corpo = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
+  return (corpo as { erro?: string } | null)?.erro ?? "Não foi possível enviar agora.";
+}
+
+export function comWhatsappReal(base: Repositorio, ehDemo: () => Promise<boolean>): Repositorio {
+  const sb = () => supabase();
+  return {
+    ...base,
+    whatsapp: {
+      status: async () => {
+        if (await ehDemo()) return base.whatsapp.status();
+        const { data, error } = await sb().functions.invoke("whatsapp-status", { body: {} });
+        if (error || !data) return { conectado: false };
+        return { conectado: !!data.conectado, numero: txt(data.numero) || undefined };
+      },
+      conversas: async () => {
+        if (await ehDemo()) return base.whatsapp.conversas();
+        const { data, error } = await sb().from("whatsapp_conversas").select("*").order("em", { ascending: false }).limit(300);
+        if (error) { console.error("[supabase] whatsapp conversas:", error.message); return []; }
+        return (data ?? []).map((r): WhatsConversa => ({ telefone: txt(r.telefone), nomePerfil: txt(r.nome_perfil) || undefined, ultima: msg(r), naoLidas: Number(r.nao_lidas) || 0 }));
+      },
+      mensagens: async (telefone) => {
+        if (await ehDemo()) return base.whatsapp.mensagens(telefone);
+        const { data, error } = await sb().from("whatsapp_mensagens").select("id,telefone,direcao,texto,em,status,nome_perfil,tipo,midia_path,midia_mime").eq("telefone", telefone).order("em", { ascending: false }).limit(200);
+        if (error) { console.error("[supabase] whatsapp mensagens:", error.message); return []; }
+        return (data ?? []).map(msg).reverse();
+      },
+      enviar: async (telefone, texto) => {
+        if (await ehDemo()) return base.whatsapp.enviar(telefone, texto);
+        const { data, error } = await sb().functions.invoke("whatsapp-enviar", { body: { telefone, texto } });
+        if (error) throw new Error(await erroDaFuncao(error));
+        return msg((data as { mensagem: unknown }).mensagem);
+      },
+      midiaUrl: async (path) => {
+        if (await ehDemo()) return base.whatsapp.midiaUrl(path);
+        const { data } = await sb().storage.from("whatsapp").createSignedUrl(path, 3600);
+        return data?.signedUrl ?? null;
+      },
+      marcarLida: async (telefone) => {
+        if (await ehDemo()) return base.whatsapp.marcarLida(telefone);
+        await sb().from("whatsapp_lidas").upsert({ telefone, lida_em: new Date().toISOString() });
+      },
+    },
+  };
+}

@@ -1,0 +1,377 @@
+/**
+ * WhatsApp da Dra. ao lado da gestão, pela API oficial da Meta: lista de conversas, conversa aberta e resposta.
+ * As mensagens continuam também no celular da Dra. (o número fica no app WhatsApp Business e na API ao mesmo tempo).
+ * No computador abre um painel à direita; no celular ocupa a tela.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, Check, CheckCheck, Clock, Loader2, MessageCircle, PawPrint, Search, Send, Smartphone, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { repo, usePets, useTutores } from "@/data/hooks";
+import { janelaAberta, quemE, telefoneWhats } from "@/data/whatsapp-conversas";
+import { linksClicaveis } from "@/data/whatsapp";
+import type { WhatsMensagem } from "@/data/types";
+import { cn } from "@/lib/utils";
+
+export const LARGURA_WHATS = 440;
+
+/** Pede ao painel para ENVIAR uma mensagem pela API (avisos automáticos das solicitações). */
+export const EVENTO_ENVIAR_WHATS = "camila-enviar-whats";
+export function enviarPeloWhats(telefone: string, texto: string) {
+  window.dispatchEvent(new CustomEvent(EVENTO_ENVIAR_WHATS, { detail: { telefone, texto } }));
+}
+
+/** Abre a conversa ao lado, com o texto pronto (sem API conectada, abre o WhatsApp normal). */
+export const EVENTO_ABRIR_WHATS = "camila-abrir-whats";
+export function abrirConversaWhats(telefone: string, texto: string) {
+  const tel = telefoneWhats(telefone);
+  if (!tel) { toast.error("Este tutor não tem celular cadastrado."); return; }
+  let tratado = false;
+  window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_WHATS, { detail: { telefone: tel, texto, tratar: () => { tratado = true; } } }));
+  if (!tratado) window.open(`https://wa.me/${tel}?text=${encodeURIComponent(linksClicaveis(texto))}`, "_blank", "noopener");
+}
+
+/**
+ * Fecha janelas (Dialog) abertas antes de mostrar a conversa ao lado: com uma janela aberta por cima,
+ * a tela bloqueia cliques e digitação fora dela e o painel do WhatsApp parecia travado.
+ */
+function fecharJanelasAbertas(tentativas = 3) {
+  const aberta = document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]');
+  if (!aberta || tentativas <= 0) return;
+  (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+  // Janela dentro de janela: fecha a próxima depois que a de cima sumir.
+  window.setTimeout(() => fecharJanelasAbertas(tentativas - 1), 80);
+}
+
+/** Lê um link do WhatsApp (wa.me / api.whatsapp.com): telefone e texto pronto. */
+export function lerLinkWhats(href: string): { telefone: string; texto: string } | null {
+  try {
+    const u = new URL(href);
+    if (u.hostname === "wa.me") return { telefone: u.pathname.replace(/\D/g, ""), texto: u.searchParams.get("text") ?? "" };
+    if (u.hostname === "api.whatsapp.com" || u.hostname === "web.whatsapp.com")
+      return { telefone: (u.searchParams.get("phone") ?? "").replace(/\D/g, ""), texto: u.searchParams.get("text") ?? "" };
+  } catch {
+    /* link inválido */
+  }
+  return null;
+}
+
+/** "5519974033160" → "(19) 97403-3160". */
+export function telefoneLegivel(d: string): string {
+  const n = d.length > 11 && d.startsWith("55") ? d.slice(2) : d;
+  return n.length === 11 ? `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}` : n.length === 10 ? `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}` : n;
+}
+
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+function quando(iso: string): string {
+  const d = new Date(iso);
+  const dia = (x: Date) => x.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const hoje = new Date();
+  const ontem = new Date(hoje.getTime() - 86400000);
+  if (dia(d) === dia(hoje)) return hora(iso);
+  if (dia(d) === dia(ontem)) return "ontem";
+  return d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
+}
+
+function Status({ m }: { m: WhatsMensagem }) {
+  if (m.direcao !== "saida") return null;
+  if (m.status === "enviando") return <Clock className="size-3.5" aria-label="Enviando" />;
+  if (m.status === "falhou") return <X className="size-3.5 text-destructive" aria-label="Não enviada" />;
+  if (m.status === "lida") return <CheckCheck className="size-3.5 text-[#34B7F1]" aria-label="Lida" />;
+  if (m.status === "entregue") return <CheckCheck className="size-3.5" aria-label="Entregue" />;
+  return <Check className="size-3.5" aria-label="Enviada" />;
+}
+
+export function WhatsAppLateral({ aberto, setAberto }: { aberto: boolean; setAberto: (v: boolean) => void }) {
+  const qc = useQueryClient();
+  const { data: tutores } = useTutores();
+  const { data: pets } = usePets();
+  const status = useQuery({ queryKey: ["whats", "status"], queryFn: () => repo.whatsapp.status(), staleTime: 60_000 });
+  const conectado = !!status.data?.conectado;
+  const conversas = useQuery({ queryKey: ["whats", "conversas"], queryFn: () => repo.whatsapp.conversas(), enabled: conectado, refetchInterval: aberto ? 10_000 : 30_000 });
+  const [aberta, setAberta] = useState<string | null>(null);
+  const [rascunho, setRascunho] = useState("");
+  const [busca, setBusca] = useState("");
+  // Igual ao WhatsApp: conta conversas com mensagem não lida, não o total de mensagens.
+  const naoLidas = (conversas.data ?? []).filter((c) => c.naoLidas > 0).length;
+
+  const atualizar = () => void qc.invalidateQueries({ queryKey: ["whats"] });
+  const enviar = useMutation({
+    mutationFn: (x: { telefone: string; texto: string }) => repo.whatsapp.enviar(x.telefone, linksClicaveis(x.texto)),
+    onSuccess: () => { setRascunho(""); atualizar(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível enviar."),
+  });
+
+  function abrirConversa(telefone: string, texto = "") {
+    fecharJanelasAbertas();
+    setAberta(telefone);
+    setRascunho(texto);
+    setAberto(true);
+    void repo.whatsapp.marcarLida(telefone).then(atualizar).catch(() => undefined);
+  }
+
+  // Botões "WhatsApp" da gestão (links wa.me) abrem a conversa aqui, com o texto pronto para revisar e enviar.
+  useEffect(() => {
+    if (!conectado) return;
+    const aoClicar = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      const c = a ? lerLinkWhats(a.href) : null;
+      if (!c?.telefone) return;
+      e.preventDefault();
+      abrirConversa(telefoneWhats(c.telefone), c.texto);
+    };
+    document.addEventListener("click", aoClicar, true);
+    return () => document.removeEventListener("click", aoClicar, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conectado]);
+
+  // Botões "Avisar no WhatsApp": com a API conectada, a conversa abre aqui na hora.
+  useEffect(() => {
+    if (!conectado) return;
+    const aoAbrir = (e: Event) => {
+      const c = (e as CustomEvent<{ telefone: string; texto: string; tratar: () => void }>).detail;
+      c.tratar();
+      abrirConversa(c.telefone, c.texto);
+    };
+    window.addEventListener(EVENTO_ABRIR_WHATS, aoAbrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_WHATS, aoAbrir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conectado]);
+
+  // Avisos automáticos das solicitações: enviam direto pela API.
+  useEffect(() => {
+    const aoPedir = (e: Event) => {
+      const c = (e as CustomEvent<{ telefone: string; texto: string }>).detail;
+      if (!c?.telefone || !c.texto) return;
+      if (!conectado) { toast.error("O WhatsApp da Dra. ainda não está conectado ao app: o aviso não foi enviado."); return; }
+      const tel = telefoneWhats(c.telefone);
+      void repo.whatsapp.mensagens(tel).catch(() => []).then((msgs) => {
+        // Fora das 24 h o envio pelo sistema seria cobrado: abre a conversa com o texto pronto (envio grátis pelo WhatsApp do aparelho).
+        if (!janelaAberta(msgs)) { abrirConversa(tel, c.texto); setAberto(true); toast.info("Passou de 24 h desde a última mensagem do tutor: confira o texto e toque em enviar (sai grátis pelo seu WhatsApp)."); return; }
+        enviar.mutate({ telefone: tel, texto: c.texto }, { onSuccess: () => toast.success("Aviso enviado no WhatsApp.") });
+      });
+    };
+    window.addEventListener(EVENTO_ENVIAR_WHATS, aoPedir);
+    return () => window.removeEventListener(EVENTO_ENVIAR_WHATS, aoPedir);
+  }, [conectado, enviar]);
+
+  const pessoa = (tel: string) => {
+    const q = quemE(tel, tutores ?? []);
+    if (!q) return null;
+    const dele = (pets ?? []).filter((p) => p.tutorId === q.tutorId && !p.arquivado);
+    // Foto do pet no lugar da letra (a API do WhatsApp não entrega a foto de perfil).
+    return { ...q, pets: dele.map((p) => p.nome), foto: dele.find((p) => p.fotoUrl)?.fotoUrl };
+  };
+  const lista = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    return (conversas.data ?? []).filter((c) => {
+      if (!termo) return true;
+      const p = quemE(c.telefone, tutores ?? []);
+      return [c.telefone, c.nomePerfil, p?.nome].some((x) => (x ?? "").toLowerCase().includes(termo));
+    });
+  }, [conversas.data, busca, tutores]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setAberto(!aberto)}
+        aria-label="WhatsApp"
+        title="WhatsApp"
+        className={cn("fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex size-12 items-center justify-center rounded-full bg-[#25D366] text-white shadow-card lg:bottom-5", aberto && "hidden")}
+      >
+        {/* Só o ícone (redondo): ocupa pouco e não cobre os botões da tela. */}
+        <MessageCircle className="size-6" />
+        {naoLidas > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full border-2 border-[#25D366] bg-white px-1 text-center text-xs font-bold leading-4 text-[#128C7E]">{naoLidas}</span>}
+      </button>
+
+      <aside
+        className={cn("fixed inset-y-0 right-0 z-50 flex flex-col border-l bg-card shadow-card", !aberto && "hidden")}
+        style={{ width: `min(${LARGURA_WHATS}px, 100vw)` }}
+        aria-label="WhatsApp da Dra. Camila"
+      >
+        <div className="flex items-center gap-2 bg-[#008069] px-3 py-2.5 text-white [&_.text-muted-foreground]:text-white/80 [&_.text-primary]:text-white [&_.text-highlight]:text-white [&_button]:text-white [&_button:hover]:bg-white/10">
+          {aberta ? (
+            <Button size="icon" variant="ghost" aria-label="Voltar para as conversas" onClick={() => setAberta(null)}><ArrowLeft /></Button>
+          ) : (
+            <MessageCircle className="ml-1 size-5" />
+          )}
+          <div className="min-w-0 flex-1">
+            {aberta ? <CabecalhoConversa telefone={aberta} pessoa={pessoa(aberta)} nomePerfil={conversas.data?.find((c) => c.telefone === aberta)?.nomePerfil} aoFechar={() => setAberto(false)} /> : (
+              <>
+                <p className="font-bold text-primary">WhatsApp</p>
+                <p className="text-xs text-muted-foreground">{conectado ? `Dra. Camila · ${status.data?.numero ?? ""}` : "Aguardando conectar o número"}</p>
+              </>
+            )}
+          </div>
+          <Button size="icon" variant="ghost" aria-label="Fechar" onClick={() => setAberto(false)}><X /></Button>
+        </div>
+
+        {!conectado ? (
+          <div className="space-y-3 p-5 text-sm">
+            <Smartphone className="size-8 text-highlight" />
+            <p className="font-bold text-primary">O WhatsApp da Dra. ainda não está conectado</p>
+            <p className="text-muted-foreground">A conexão ainda não foi iniciada. O QR code não aparece aqui: ele é gerado pela Meta durante o cadastro do número no parceiro oficial do WhatsApp. Quando o cadastro for aberto, a Dra. escaneia esse QR pelo app WhatsApp Business do celular. Depois disso, as conversas aparecem aqui e ela continua usando o celular normalmente.</p>
+          </div>
+        ) : aberta ? (
+          <Conversa
+            telefone={aberta}
+            nome={(pessoa(aberta)?.nome ?? conversas.data?.find((c) => c.telefone === aberta)?.nomePerfil ?? telefoneLegivel(aberta)).split(" ")[0] ?? ""}
+            rascunho={rascunho}
+            setRascunho={setRascunho}
+            enviando={enviar.isPending}
+            aoEnviar={() => rascunho.trim() && enviar.mutate({ telefone: aberta, texto: rascunho })}
+          />
+        ) : (
+          <>
+            <div className="border-b p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input className="pl-9" placeholder="Buscar tutor, pet ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
+              </div>
+            </div>
+            <ul className="min-h-0 flex-1 overflow-y-auto">
+              {conversas.isLoading && <li className="p-4 text-sm text-muted-foreground"><Loader2 className="mr-1 inline size-4 animate-spin" /> Carregando conversas…</li>}
+              {!conversas.isLoading && !lista.length && <li className="p-4 text-sm text-muted-foreground">Nenhuma conversa{busca ? " encontrada" : " ainda"}.</li>}
+              {lista.map((c) => {
+                const p = pessoa(c.telefone);
+                return (
+                  <li key={c.telefone}>
+                    <button type="button" onClick={() => abrirConversa(c.telefone)} className="flex w-full items-start gap-3 border-b px-3 py-2.5 text-left hover:bg-muted/50">
+                      {p?.foto ? (
+                        <img src={p.foto} alt={`Foto de ${p.pets[0] ?? "pet"}`} loading="lazy" className="size-10 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#DFE5E7] font-bold text-[#54656F]">{(p?.nome ?? c.nomePerfil ?? "?").slice(0, 1).toUpperCase()}</span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate font-bold text-primary">{p?.nome ?? c.nomePerfil ?? telefoneLegivel(c.telefone)}</span>
+                          <span className={cn("shrink-0 text-xs", c.naoLidas ? "font-bold text-[#128C7E]" : "text-muted-foreground")}>{quando(c.ultima.em)}</span>
+                        </span>
+                        {p?.pets.length ? <span className="flex items-center gap-1 text-xs text-highlight"><PawPrint className="size-3" /> {p.pets.join(", ")}</span> : !p && <span className="text-xs text-muted-foreground">Não está no cadastro · {telefoneLegivel(c.telefone)}</span>}
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"><Status m={c.ultima} /><span className="truncate">{c.ultima.texto}</span></span>
+                          {c.naoLidas > 0 && <span className="shrink-0 rounded-full bg-[#25D366] px-1.5 text-xs font-bold leading-5 text-white">{c.naoLidas}</span>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </aside>
+    </>
+  );
+}
+
+function CabecalhoConversa({ telefone, pessoa, nomePerfil, aoFechar }: { telefone: string; pessoa: { tutorId: string; nome: string; pets: string[] } | null; nomePerfil?: string | undefined; aoFechar: () => void }) {
+  return (
+    <>
+      <p className="truncate font-bold text-primary">{pessoa?.nome ?? nomePerfil ?? telefoneLegivel(telefone)}</p>
+      <p className="truncate text-xs text-muted-foreground">
+        {telefoneLegivel(telefone)}
+        {pessoa && (
+          <>
+            {" · "}
+            <Link to="/gestao/tutores/$tutorId" params={{ tutorId: pessoa.tutorId }} onClick={aoFechar} className="font-bold text-highlight">
+              {pessoa.pets.length ? pessoa.pets.join(", ") : "Abrir ficha"}
+            </Link>
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
+function Conversa({ telefone, nome, rascunho, setRascunho, enviando, aoEnviar }: { telefone: string; nome: string; rascunho: string; setRascunho: (v: string) => void; enviando: boolean; aoEnviar: () => void }) {
+  const { data: msgs, isLoading } = useQuery({ queryKey: ["whats", "mensagens", telefone], queryFn: () => repo.whatsapp.mensagens(telefone), refetchInterval: 8_000 });
+  const fim = useRef<HTMLDivElement>(null);
+  useEffect(() => { fim.current?.scrollIntoView({ block: "end" }); }, [msgs?.length]);
+  const livre = janelaAberta(msgs ?? []);
+  let diaAnterior = "";
+  let ladoAnterior = "";
+  return (
+    <>
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-[#EFEAE2] px-3 py-3 dark:bg-[#0B141A]">
+        {isLoading && <p className="text-sm text-muted-foreground"><Loader2 className="mr-1 inline size-4 animate-spin" /> Carregando…</p>}
+        {(msgs ?? []).map((m) => {
+          const dia = new Date(m.em).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
+          const novoDia = dia !== diaAnterior;
+          diaAnterior = dia;
+          const primeiraDoBloco = novoDia || ladoAnterior !== m.direcao;
+          ladoAnterior = m.direcao;
+          return (
+            <div key={m.id}>
+              {novoDia && <p className="my-2 text-center text-[11px] font-bold text-muted-foreground"><span className="rounded-md bg-white px-2 py-0.5 text-[#54656F] shadow-sm dark:bg-[#182229] dark:text-[#8696A0]">{quando(m.em) === hora(m.em) ? "Hoje" : dia}</span></p>}
+              <div className={cn("flex", m.direcao === "saida" ? "justify-end" : "justify-start")}>
+                <div className={cn("max-w-[85%] rounded-xl px-2.5 py-1.5 text-sm text-[#111B21] shadow-sm dark:text-[#E9EDEF]", m.direcao === "saida" ? "rounded-tr-none bg-[#D9FDD3] dark:bg-[#005C4B]" : "rounded-tl-none bg-white dark:bg-[#202C33]")}>
+                  {primeiraDoBloco && <p className={cn("text-xs font-bold", m.direcao === "saida" ? "text-[#008069] dark:text-[#25D366]" : "text-[#C2185B] dark:text-[#F48FB1]")}>{m.direcao === "saida" ? "Dra. Camila (você)" : nome}</p>}
+                  {m.midiaPath && <Midia m={m} />}
+                  {!(m.midiaPath && /^\[(foto|vídeo|áudio|figurinha)\]$/.test(m.texto)) && (
+                    <p className="whitespace-pre-wrap break-words">{m.midiaPath ? m.texto.replace(/^\[(foto|vídeo|documento)\]\s*/, "") : m.texto}</p>
+                  )}
+                  <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground">{hora(m.em)} <Status m={m} /></p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={fim} />
+      </div>
+      <div className="space-y-1.5 border-t p-2">
+        {!livre && (
+          <p className="rounded-xl bg-muted px-2 py-1.5 text-xs text-muted-foreground">Sem mensagem do tutor nas últimas 24 h: ao tocar em enviar, abre o seu WhatsApp com o texto pronto (sem custo). A mensagem aparece aqui depois.</p>
+        )}
+        <div className="flex items-end gap-2">
+          <Textarea
+            rows={Math.min(6, Math.max(2, rascunho.split("\n").length + Math.floor(rascunho.length / 48)))}
+            className="min-h-0 resize-none"
+            placeholder="Escreva uma mensagem"
+            value={rascunho}
+            onChange={(e) => setRascunho(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && livre) { e.preventDefault(); aoEnviar(); } }}
+          />
+          <Button size="icon" className="size-11 shrink-0 rounded-full bg-[#25D366] text-white hover:bg-[#1ebe5b]" aria-label="Enviar" disabled={!rascunho.trim() || enviando} onClick={() => {
+            if (livre) { aoEnviar(); return; }
+            // Fora da janela de 24 h: envio grátis pelo WhatsApp do próprio aparelho (nunca pela API paga).
+            window.open(`https://wa.me/${telefone}?text=${encodeURIComponent(linksClicaveis(rascunho))}`, "_blank", "noopener");
+            setRascunho("");
+          }}>
+            {enviando ? <Loader2 className="animate-spin" /> : <Send />}
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Foto, vídeo, áudio ou documento da mensagem (link temporário do Storage). */
+function Midia({ m }: { m: WhatsMensagem }) {
+  const { data: url, isLoading } = useQuery({
+    queryKey: ["whats-midia", m.midiaPath],
+    queryFn: () => repo.whatsapp.midiaUrl(m.midiaPath!),
+    staleTime: 50 * 60 * 1000,
+  });
+  if (isLoading) return <div className="my-1 flex h-24 w-48 items-center justify-center rounded-lg bg-black/5"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
+  if (!url) return <p className="text-xs italic text-muted-foreground">Arquivo indisponível</p>;
+  const mime = m.midiaMime ?? "";
+  if (mime.startsWith("image/"))
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" className="my-1 block">
+        <img src={url} alt="Foto da conversa" loading="lazy" className={cn("max-h-72 rounded-lg object-contain", m.tipo === "sticker" ? "w-28" : "w-full")} />
+      </a>
+    );
+  if (mime.startsWith("video/")) return <video src={url} controls preload="metadata" className="my-1 max-h-72 w-full rounded-lg" />;
+  if (mime.startsWith("audio/")) return <audio src={url} controls preload="metadata" className="my-1 w-60 max-w-full" />;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="my-1 flex items-center gap-2 rounded-lg bg-black/5 px-2 py-2 text-xs font-bold text-[#008069] underline">
+      Abrir documento
+    </a>
+  );
+}
