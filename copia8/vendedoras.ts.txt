@@ -1,0 +1,49 @@
+/**
+ * Vendedoras do Conecta Ativos. Cada uma tem um painel próprio no admin com uma cor
+ * de destaque (editável no próprio painel). Estas são as cores iniciais.
+ */
+export const VENDEDORAS_PADRAO = {
+  fabia: { slug: "fabia", nome: "Fabia", cor: "#4B5320" }, // verde militar
+  gabi: { slug: "gabi", nome: "Gabi", cor: "#B97A8E" }, // rosa discreto
+} as const;
+
+export type VendedoraSlug = keyof typeof VENDEDORAS_PADRAO;
+
+export function ehVendedora(v: unknown): v is VendedoraSlug {
+  return typeof v === "string" && v in VENDEDORAS_PADRAO;
+}
+
+export const CORES_SUGERIDAS = [
+  { nome: "Verde militar", cor: "#4B5320" },
+  { nome: "Rosa discreto", cor: "#B97A8E" },
+  { nome: "Azul petróleo", cor: "#1F5F6B" },
+  { nome: "Vinho", cor: "#7A2E3A" },
+  { nome: "Terracota", cor: "#B5603C" },
+  { nome: "Mostarda", cor: "#A6801E" },
+  { nome: "Lavanda", cor: "#7C6BA6" },
+  { nome: "Azul marinho", cor: "#25407A" },
+  { nome: "Verde água", cor: "#3E8C7E" },
+  { nome: "Cinza grafite", cor: "#4A5160" },
+  { nome: "Coral", cor: "#D06B5E" },
+  { nome: "Marrom café", cor: "#6B4A35" },
+] as const;
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function corValida(c: unknown): c is string {
+  return typeof c === "string" && HEX.test(c);
+}
+
+function misturar(hex: string, alvo: number, peso: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const canais = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) =>
+    Math.round(v + (alvo - v) * peso),
+  );
+  return `#${canais.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** A partir da cor escolhida: o fundo claro dos destaques e o tom escuro dos textos. */
+export function tonsDaCor(cor: string): { cor: string; suave: string; texto: string } {
+  const c = corValida(cor) ? cor : "#4A5160";
+  return { cor: c, suave: misturar(c, 255, 0.88), texto: misturar(c, 0, 0.25) };
+}

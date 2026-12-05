@@ -1,0 +1,35 @@
+import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { isAdminUser } from "@/lib/roles.server";
+import { ehVendedora } from "@/lib/vendedoras";
+
+/**
+ * Link de acesso da vendedora (criar ou trocar a senha), para a administradora mandar
+ * pelo WhatsApp quando o e-mail de convite não chega. Só a administradora gera.
+ */
+export const gerarLinkAcessoVendedora = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { slug: string }) => {
+    if (!ehVendedora(d?.slug)) throw new Error("Vendedora inválida");
+    return { slug: d.slug };
+  })
+  .handler(async ({ data, context }) => {
+    if (!(await isAdminUser(context.supabase, context.userId))) throw new Error("Acesso negado");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const sb = supabaseAdmin as unknown as SupabaseClient;
+    const { data: v, error } = await sb.from("vendedoras").select("user_id").eq("slug", data.slug).maybeSingle();
+    if (error) throw new Error(error.message);
+    const userId = (v as { user_id: string | null } | null)?.user_id;
+    if (!userId) throw new Error("Essa vendedora ainda não tem conta ligada ao painel.");
+    const { data: u, error: e1 } = await sb.auth.admin.getUserById(userId);
+    if (e1 || !u.user?.email) throw new Error(e1?.message ?? "Conta não encontrada.");
+    const { data: l, error: e2 } = await sb.auth.admin.generateLink({
+      type: "recovery",
+      email: u.user.email,
+      options: { redirectTo: "https://conectaativos.ind.br/reset-password" },
+    });
+    if (e2) throw new Error(e2.message);
+    return { link: l.properties.action_link, email: u.user.email };
+  });
