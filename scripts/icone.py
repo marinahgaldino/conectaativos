@@ -46,5 +46,23 @@ sombra = sombra.filter(ImageFilter.GaussianBlur(15))
 out = bg.convert("RGBA")
 out = Image.alpha_composite(out, sombra)
 out.alpha_composite(logo, (dx, dy))
-out.convert("RGB").save(sys.argv[1] if len(sys.argv) > 1 else "assets/icon-only.png")
+destino = sys.argv[1] if len(sys.argv) > 1 else "assets/icon-only.png"
+out.convert("RGB").save(destino)
 print("ícone gerado", out.size)
+
+# Android (ícone adaptável, Android 8+): fundo e logo separados. Sem estes dois arquivos
+# o Android mostra o ícone padrão do Capacitor no lugar do logo.
+pasta = os.path.dirname(destino) or "."
+bg.save(os.path.join(pasta, "icon-background.png"))
+# O gerador já põe margem de segurança (o Android recorta em círculo/gota); o logo ocupa a largura toda aqui.
+wf = 900
+hf = round(wf * sh / sw)
+logo_f = logo.resize((wf, hf), Image.LANCZOS)
+fx, fy = (S - wf) // 2, (S - hf) // 2
+frente = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+sombra_f = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+sombra_f.paste((0, 0, 0, 255), (fx, fy + 8), logo_f.split()[3].point(lambda v: int(v * 0.6)))
+frente = Image.alpha_composite(frente, sombra_f.filter(ImageFilter.GaussianBlur(12)))
+frente.alpha_composite(logo_f, (fx, fy))
+frente.save(os.path.join(pasta, "icon-foreground.png"))
+print("ícone Android (fundo + logo) gerado")
