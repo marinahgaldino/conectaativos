@@ -133,7 +133,7 @@ export async function enviarVideoItem(sb: SupabaseClient, itemId: string): Promi
 
     if (!sessao) {
       const { data: inv } = await sb.from("inventarios").select("nome").eq("id", it.inventario_id).maybeSingle();
-      const codigo = `INV-${String(it.numero).padStart(3, "0")}`;
+      const codigo = `CA-${String(it.numero).padStart(3, "0")}`;
       // O YouTube recusa título com "<" ou ">" (ex.: "<UNKNOWN>" quando a IA não leu nada).
       const nome = (it.titulo ?? "").replace(/[<>]/g, "").trim();
       const titulo = [/^(unknown)?$/i.test(nome) ? "Equipamento industrial" : nome, codigo].join(" · ").slice(0, 100);
@@ -238,7 +238,7 @@ export async function proximoDaFila(sb: SupabaseClient): Promise<string | null> 
 /** Título e descrição do vídeo a partir do que a Marina preencheu no item (sem preços). */
 function textosDoItem(it: Record<string, unknown>) {
   const v = (k: string) => (typeof it[k] === "string" ? String(it[k]).replace(/[<>]/g, "").trim() : it[k] != null ? String(it[k]) : "");
-  const codigo = `INV-${String(it.numero).padStart(3, "0")}`;
+  const codigo = `CA-${String(it.numero).padStart(3, "0")}`;
   const nome = v("titulo") || "Equipamento industrial";
   const linhas = (
     [

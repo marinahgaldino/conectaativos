@@ -98,7 +98,7 @@ const uuid = (v: unknown) => {
   if (!UUID.test(s)) throw new Error("Identificador inválido.");
   return s;
 };
-export const codigoItem = (n: number) => `INV-${String(n).padStart(3, "0")}`;
+export const codigoItem = (n: number) => `CA-${String(n).padStart(3, "0")}`;
 
 export interface InventarioResumo {
   id: string;
@@ -233,7 +233,7 @@ export const getInventario = createServerFn({ method: "POST" })
     };
   });
 
-/** Cria o item (reserva o número INV-xxx) e devolve onde enviar as fotos e o áudio. */
+/** Cria o item (reserva o número CA-xxx) e devolve onde enviar as fotos e o áudio. */
 export const novoItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { inventario_id: string; area_id?: string | null; fotos: number; audio?: string | null }) => ({
