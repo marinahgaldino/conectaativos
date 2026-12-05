@@ -68,17 +68,8 @@ function ColetaPage() {
   const envio = useEnvioInventario();
   const fnEmpresa = useServerFn(salvarDadosEmpresa);
   const fnArea = useServerFn(addArea);
-  // Dados da empresa: só aparecem sozinhos na primeira vez em que o inventário é aberto neste
-  // celular e ainda sem empresa preenchida. Depois, só pelo ícone do prédio no topo.
-  // Começa sempre pela lista de itens; "+ Novo item" abre direto a coleta.
-  const [etapa, setEtapa] = useState<"empresa" | "itens" | "coleta">(() => {
-    try {
-      if (localStorage.getItem(`conecta-empresa-vista-${id}`) || sessionStorage.getItem(`conecta-empresa-vista-${id}`)) return "itens";
-      return lerCache(id)?.empresa?.trim() ? "itens" : "empresa";
-    } catch {
-      return "itens";
-    }
-  });
+  // Abre sempre na lista de itens. Os dados da empresa ficam no ícone do prédio, no topo.
+  const [etapa, setEtapa] = useState<"empresa" | "itens" | "coleta">("itens");
   const [aviso, setAviso] = useState<string | null>(null);
   const avisoTimer = useRef<number | null>(null);
   const mostrarAviso = (texto: string) => {
