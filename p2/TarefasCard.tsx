@@ -130,13 +130,13 @@ export function TarefasCard({ dono, titulo = "Tarefas e follow-ups" }: { dono: D
         </p>
       </div>
 
-      <div className="mt-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_9.5rem_8rem_minmax(0,12rem)_auto]">
+      <div className="mt-3 grid gap-2 sm:grid-cols-[10rem_8.5rem_minmax(0,1fr)_auto]">
         <Input
           placeholder="Nova tarefa (ex.: ligar para o Luciano)"
           value={novo.titulo}
           onChange={(e) => setNovo((n) => ({ ...n, titulo: e.target.value }))}
           onKeyDown={(e) => e.key === "Enter" && void adicionar()}
-          className="h-11 rounded-2xl"
+          className="h-11 rounded-2xl sm:col-span-4"
         />
         <Input
           type="date"
