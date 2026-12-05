@@ -353,9 +353,20 @@ function ColetaPage() {
       />
     );
 
+  const abrirCamera = () => {
+    // Câmera própria (várias fotos seguidas, já no enquadramento do site); sem suporte, usa a câmera do celular.
+    if (navigator.mediaDevices?.getUserMedia) setCamera(true);
+    else inputFoto.current?.click();
+  };
+  const abrirVideo = () => {
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") setGravadorVideo(true);
+    else inputVideo.current?.click();
+  };
+
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-background">
-      <div className="flex items-center gap-2 bg-[#1E2533] px-4 py-3 text-white">
+    // Coleta em modo escuro (tela de câmera), como um estúdio.
+    <div className="dark flex min-h-[100dvh] flex-col bg-[#0B0F16] text-white">
+      <div className="flex items-center gap-2 px-4 py-3 text-white">
         <button
           type="button"
           aria-label="Voltar para os itens"
@@ -389,10 +400,10 @@ function ColetaPage() {
       )}
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        <label className="flex items-center gap-2 text-sm text-metal">
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
           Área:
           <select
-            className="flex-1 rounded-2xl border border-input bg-surface px-3 py-2 font-semibold text-graphite"
+            className="flex-1 rounded-2xl border border-input bg-card px-3 py-2 font-semibold text-foreground"
             value={novaArea !== null ? "__nova" : (areaId ?? "")}
             onChange={(e) => {
               if (e.target.value === "__nova") {
@@ -427,20 +438,45 @@ function ColetaPage() {
           </div>
         )}
 
+        {/* Última foto grande (4:3, como no site) + botões Vídeo · Foto · Falar */}
         <button
           type="button"
-          onClick={() => {
-            // Câmera própria (várias fotos seguidas); sem suporte, usa a câmera do celular.
-            if (navigator.mediaDevices?.getUserMedia) setCamera(true);
-            else inputFoto.current?.click();
-          }}
+          onClick={abrirCamera}
           disabled={fotos.length >= MAX_FOTOS}
-          className="flex h-40 w-full flex-col items-center justify-center gap-2 rounded-2xl bg-[#0B0F16] text-white"
+          className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-black text-white"
         >
-          <Camera className="h-10 w-10" />
-          <span className="text-sm font-semibold">{fotos.length >= MAX_FOTOS ? `Máximo de ${MAX_FOTOS} fotos` : GUIA[Math.min(fotos.length, 3)]}</span>
-          <span className="text-xs opacity-70">Foto {Math.min(fotos.length + 1, MAX_FOTOS)} · toque para abrir a câmera</span>
+          {fotos.length ? (
+            <img src={fotos[fotos.length - 1]!.url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="flex h-full flex-col items-center justify-center gap-2">
+              <Camera className="h-10 w-10" />
+              <span className="text-sm font-semibold">{GUIA[0]}</span>
+              <span className="text-xs opacity-70">Toque para abrir a câmera</span>
+            </span>
+          )}
+          {fotos.length > 0 && (
+            <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-xs">
+              {fotos.length >= MAX_FOTOS ? `${MAX_FOTOS} fotos (máximo)` : `Próxima: foto ${fotos.length + 1} de ${MAX_FOTOS} · ${GUIA[Math.min(fotos.length, 3)]}`}
+            </span>
+          )}
         </button>
+        <div className="flex items-center justify-around py-1">
+          <button type="button" onClick={abrirVideo} className="flex flex-col items-center gap-1 text-[11px] text-white/80">
+            <span className={cn("grid h-12 w-12 place-items-center rounded-full", video ? "bg-primary" : "bg-white/10")}>
+              <Video className="h-5 w-5" />
+            </span>
+            {video ? "Trocar vídeo" : "Vídeo"}
+          </button>
+          <button type="button" aria-label="Tirar fotos" onClick={abrirCamera} disabled={fotos.length >= MAX_FOTOS} className="grid h-[76px] w-[76px] place-items-center rounded-full border-4 border-white disabled:opacity-40">
+            <span className="h-[60px] w-[60px] rounded-full bg-white" />
+          </button>
+          <button type="button" onClick={() => (gravando ? parar() : void iniciar())} className="flex flex-col items-center gap-1 text-[11px] text-white/80">
+            <span className={cn("grid h-12 w-12 place-items-center rounded-full bg-[#E11D48]", gravando && "animate-pulse ring-4 ring-[#E11D48]/30")}>
+              {gravando ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
+            </span>
+            {gravando ? "Parar" : "Falar"}
+          </button>
+        </div>
         <input
           ref={inputFoto}
           type="file"
@@ -542,18 +578,18 @@ function ColetaPage() {
               <Youtube className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-graphite">
+              <span className="block text-sm font-semibold text-foreground">
                 Vídeo gravado
                 {video.segundos != null && ` · ${Math.floor(video.segundos / 60)}:${String(video.segundos % 60).padStart(2, "0")}`}
                 {video.qualidade ? ` · ${video.qualidade}` : ""}
                 {` · ${(video.blob.size / 1_048_576).toFixed(0)} MB`}
               </span>
-              <span className="block text-xs text-metal">Na fila para o YouTube · sobe depois das fotos</span>
+              <span className="block text-xs text-muted-foreground">Na fila para o YouTube · sobe depois das fotos</span>
             </span>
             <button
               type="button"
               aria-label="Remover vídeo"
-              className="rounded-full p-1 text-metal"
+              className="rounded-full p-1 text-muted-foreground"
               onClick={() =>
                 setVideo((v) => {
                   if (v) URL.revokeObjectURL(v.url);
@@ -564,50 +600,24 @@ function ColetaPage() {
               <X className="h-4 w-4" />
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              // Gravador próprio em alta qualidade; sem suporte, usa a câmera do celular.
-              if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") setGravadorVideo(true);
-              else inputVideo.current?.click();
-            }}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background p-3 text-left"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-graphite text-white">
-              <Video className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-graphite">Gravar vídeo</span>
-              <span className="block text-xs text-metal">Recomendado: até 1 min · vai para o YouTube da Conecta Ativos</span>
-            </span>
-          </button>
-        )}
+        ) : null}
 
-        <div className="block text-xs text-metal">
+        <div className="block text-xs text-muted-foreground">
           Descrição do item (fale ou digite)
           <div className="relative mt-1">
             <Textarea
               rows={3}
-              className="rounded-2xl pr-14"
+              className="rounded-2xl"
               value={fala}
               onChange={(e) => setFala(e.target.value)}
               placeholder="Ex.: tanque inox 316, uns 5 mil litros, com agitador, funcionando, tem dois iguais"
             />
-            <button
-              type="button"
-              onClick={() => (gravando ? parar() : void iniciar())}
-              className={cn("absolute bottom-2 right-2 grid h-10 w-10 place-items-center rounded-full bg-[#E11D48] text-white", gravando && "animate-pulse ring-4 ring-[#E11D48]/25")}
-              aria-label={gravando ? "Parar" : "Falar"}
-            >
-              {gravando ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
-            </button>
           </div>
           {gravando && <span className="mt-1 block text-[#E11D48]">Gravando… toque no botão para parar</span>}
         </div>
       </div>
 
-      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-surface p-3">
+      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-card p-3">
         <Button type="button" variant="outline" className="flex-1 rounded-2xl" onClick={limpar}>
           Limpar
         </Button>
@@ -623,6 +633,41 @@ function ColetaPage() {
 }
 
 /** Câmera dentro do app: fica aberta e cada toque no botão branco é uma foto, na hora. */
+/** Moldura 4:3 deitada, centralizada, com 8 px de margem: é o recorte que vai para o site. */
+function moldura(cw: number, ch: number) {
+  const w = Math.max(1, Math.min(cw - 16, ((ch - 16) * 4) / 3));
+  const h = (w * 3) / 4;
+  return { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
+}
+
+function MolduraSite() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [m, setM] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const medir = () => setM(moldura(el.clientWidth, el.clientHeight));
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="pointer-events-none absolute inset-0">
+      {m && (
+        <>
+          <div className="absolute inset-x-0 top-0 bg-black/65" style={{ height: m.y }} />
+          <div className="absolute inset-x-0 bottom-0 bg-black/65" style={{ height: m.y }} />
+          <div className="absolute rounded-md border-2 border-white/90" style={{ left: m.x, top: m.y, width: m.w, height: m.h }} />
+          <p className="absolute inset-x-0 text-center text-xs text-white/85" style={{ top: m.y + m.h + 10 }}>
+            O que está no quadro é o que aparece no site
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function CameraRapida({
   fotos,
   max,
@@ -668,12 +713,19 @@ function CameraRapida({
   const bater = () => {
     const v = video.current;
     if (!v || !v.videoWidth || cheio) return;
+    // Recorta exatamente a moldura 4:3 (o que aparece no site). O vídeo está em "cover":
+    // converte o retângulo da tela para os pixels da câmera.
+    const cw = v.clientWidth, ch = v.clientHeight;
+    const s = Math.max(cw / v.videoWidth, ch / v.videoHeight);
+    const offX = (v.videoWidth * s - cw) / 2, offY = (v.videoHeight * s - ch) / 2;
+    const m = moldura(cw, ch);
+    const sx = (m.x + offX) / s, sy = (m.y + offY) / s, sw = m.w / s, sh = m.h / s;
     // Congela o quadro na hora; a compressão roda em seguida, sem travar o próximo toque.
-    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const k = Math.min(1, 1600 / sw);
     const c = document.createElement("canvas");
-    c.width = Math.round(v.videoWidth * k);
-    c.height = Math.round(v.videoHeight * k);
-    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    c.width = Math.round(sw * k);
+    c.height = Math.round(sh * k);
+    c.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
     setFlash(true);
     window.setTimeout(() => setFlash(false), 120);
     navigator.vibrate?.(30);
@@ -704,6 +756,7 @@ function CameraRapida({
         ) : (
           <video ref={video} playsInline muted autoPlay className="h-full w-full object-cover" />
         )}
+        {!falhou && <MolduraSite />}
         {flash && <div className="pointer-events-none absolute inset-0 bg-white/70" />}
       </div>
 
@@ -1170,14 +1223,26 @@ function TelaItens({
           <p className="text-xl font-semibold text-graphite">
             {dados ? `${itens.length} ${itens.length === 1 ? "item" : "itens"}` : "Itens"}
           </p>
-          <p className="text-xs text-metal">Toque num item para ver as fotos e o que a IA leu.</p>
+          {dados && itens.length > 0 ? (
+            <>
+              <p className="text-xs text-metal">
+                {itens.filter((i) => i.status === "pronto").length} de {itens.length} prontos · toque num item para ver e editar
+              </p>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(100 * itens.filter((i) => i.status === "pronto").length) / itens.length}%` }} />
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-metal">Toque num item para ver as fotos e editar.</p>
+          )}
         </div>
         {erro && <p className="rounded-2xl bg-muted p-3 text-sm text-destructive">{erro}</p>}
         {!dados && carregando && <Loader2 className="mx-auto h-6 w-6 animate-spin text-metal" />}
         {dados && itens.length === 0 && (
           <p className="rounded-2xl bg-muted p-4 text-sm text-metal">Nenhum item ainda. Toque em "+ Novo item" para começar.</p>
         )}
-        <ul className="grid grid-cols-1 gap-2">
+        {/* Galeria 2 por linha; foto em 4:3, igual aparece no site */}
+        <ul className="grid grid-cols-2 gap-2.5">
           {itens.map((it) => {
             const st = STATUS_ITEM[it.status] ?? STATUS_ITEM.conferir!;
             return (
@@ -1185,26 +1250,26 @@ function TelaItens({
                 <button
                   type="button"
                   onClick={() => abrir(it)}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-left active:border-primary"
+                  className="block w-full overflow-hidden rounded-2xl border border-border bg-surface text-left active:border-primary"
                 >
-                  {it.capa ? (
-                    <img src={it.capa} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
-                  ) : (
-                    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-muted">
-                      <Camera className="h-5 w-5 text-metal" />
+                  <span className="relative block aspect-[4/3] bg-muted">
+                    {it.capa ? (
+                      <img src={it.capa} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="grid h-full place-items-center">
+                        <Camera className="h-6 w-6 text-metal" />
+                      </span>
+                    )}
+                    <span className={cn("absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-semibold", st.classe)}>{st.rotulo}</span>
+                  </span>
+                  <span className="block px-2.5 py-2">
+                    <span className="block truncate text-[11px] text-metal">
+                      {it.codigo} · {nomeArea(it.area_id)}
                     </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="text-xs text-metal">{it.codigo}</span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", st.classe)}>{st.rotulo}</span>
-                    </span>
-                    <span className="block truncate font-semibold text-graphite">
+                    <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-graphite">
                       {it.titulo || (it.status === "processando" ? "IA lendo…" : "Sem nome")}
                     </span>
-                    <span className="block truncate text-xs text-metal">{nomeArea(it.area_id)}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-metal" />
                 </button>
               </li>
             );
