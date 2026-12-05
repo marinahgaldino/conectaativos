@@ -55,8 +55,8 @@ function EstudioPage() {
           Monte a arte do post do Instagram e baixe em PNG, pronta para publicar.
         </p>
       </div>
-      {/* Estúdio novo (estilo Instagram) em teste: /admin/estudio?novo=1 */}
-      {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("novo") ? <EstudioNovo /> : <EstudioEditor />}
+      {/* Estúdio novo é o padrão; o antigo fica em /admin/estudio?antigo=1 por segurança. */}
+      {typeof window !== "undefined" && new URLSearchParams(window.location.search).has("antigo") ? <EstudioEditor /> : <EstudioNovo />}
     </div>
   );
 }
