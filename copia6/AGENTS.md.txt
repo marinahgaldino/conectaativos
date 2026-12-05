@@ -1,0 +1,33 @@
+<!-- LOVABLE:BEGIN -->
+> [!IMPORTANT]
+> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
+> published git history — force pushing, or rebasing/amending/squashing commits
+> that are already pushed — as it rewrites history on Lovable's side and the
+> user will likely lose their project history.
+>
+> Commits you push to the connected branch sync back to Lovable and show up in
+> the editor, so keep the branch in a working state.
+<!-- LOVABLE:END -->
+
+- Use `equipments.destaque_ordem` como a ordem manual dos anúncios destacados; isso mantém a vitrine e o painel consistentes.
+- Keep Studio text visibility in its format state and apply it in the shared canvas renderer; preview, exported PNG and saved templates must agree without deleting text.
+- Studio watermark transparency controls invert the existing format opacity value; keep one source of truth for preview, PNG exports and templates.
+- Preserve optimized photo pixels without baking logos and prefix new storage filenames with `original-`; use explicit per-photo legacy-watermark metadata to suppress overlays, and automatically disable the fixed Studio central mark for legacy photos to prevent duplication. Store the upload transparency value directly in `watermark_opacity`, despite the legacy column name.
+
+- Studio layout positions are fixed in the shared renderer (logo top-left in all formats, and location at the bottom margin); only the per-format joint title+items offset moves text, clamped so it never overlaps the location, so preview, exports and templates agree. Nothing on the preview canvas is draggable; overlay controls are HTML, never drawn.
+- Industrial is an optional shared canvas renderer using CSS palette tokens, existing format data and announcement metadata for manufacturer/theme, with automatic or overridden composition and the original logo; cut-outs overlay the blurred original photo; background removal loads only inside a browser effect and caches per source image in memory, preserving current styles and avoiding server evaluation of ONNX.
+- Record WhatsApp clicks with a nonblocking browser insert scoped to published equipment; admin counts use the RLS-protected aggregate relation, and both messages share browser-safe formatting helpers.
+- Deduplicate paginated Marketplace results by equipment ID while preserving the first occurrence; stable server ordering prevents page-boundary repeats.
+- Share theme count queries between the Navbar and Home, and request recent theme rows through the catalog endpoint's explicit recent sort; this keeps counts consistent without changing the Marketplace's manual ordering.
+- Keep duplicate-ad matching in a browser-safe pure helper and reuse the authenticated admin listings query only in new-ad warnings; this avoids exposing private listings or affecting edit/publication flows.
+- Public catalog and theme pages order listings in JS via src/lib/ordem-capacidade.ts (pinned by ordem_exibicao, then THEMES order, volume, production/hour, no capacity); the catalog reads all matches before paginating because capacity lives in tecnicos JSON and cannot be ordered in SQL.
+- Parse Brazilian price input and format price ranges through the browser-safe shared price helper so saving, public listings and WhatsApp agree.
+- Generate equipment URLs with the shared slug/link helper and server-computed ID prefixes across all equipment IDs; only colliding prefixes grow, and DTOs carry linkCode so partial lists never decide uniqueness. Keep UUID identity internally and permanently redirect noncanonical public paths.
+- Keep collections independent from themes through an RLS-protected many-to-many relation; atomic admin RPCs replace memberships, public SSR reads use a publishable client, and private media signing happens only after those reads filter public rows.
+- Share price-mode and promotion rules in the browser-safe pricing helper for public display, WhatsApp and spreadsheets; legacy sob_consulta remains synchronized so previously published clients retain compatibility.
+- Manual listing order is written by the admin drag-and-drop screen as ordem_exibicao 1..n in one server call; ordenarPorCapacidade keeps manual entries first so all public lists agree.
+- Client value and commission live only in admin-only equipment_precificacao / colecao_precificacao (never in public equipments/colecoes reads); math is in src/lib/comissao.ts so the editor, panel and spreadsheet agree.
+- Reduced-price decisions use the shared browser-safe preco-reduzido helper; authenticated writes read current prices before applying history, while promotion takes display precedence.
+- Project workspace membership changes update only the selected relation immediately; quick/bulk pricing stays authenticated and stores private pricing only in equipment_precificacao.
+- Price-reference links per equipment live only in admin-only equipment_referencias_preco (RLS admin; never in public reads); URL validation and the min/max/average summary are in the browser-safe src/lib/referencias-preco.ts.
+- The client project view (/admin/clientes/$id/visao) loads equipment data, signed photos, private pricing and price references in one admin-only server call; totals and technical-field listing live in the browser-safe src/lib/cliente-planilha.ts.

@@ -1,0 +1,50 @@
+/** Regras do cadastro de clientes (só admin), seguras para o navegador. */
+
+export const STATUS_CLIENTE = ["Prospecção", "Proposta enviada", "Aprovado", "Recusado"] as const;
+export type StatusCliente = (typeof STATUS_CLIENTE)[number];
+
+/** Se o cliente quer vender, comprar ou os dois. */
+export const TIPO_CLIENTE = ["Vendedor", "Comprador", "Vendedor e comprador"] as const;
+export type TipoCliente = (typeof TIPO_CLIENTE)[number];
+
+/** Como o cliente chegou até a Conecta. */
+export const ORIGEM_CLIENTE = [
+  "Instagram",
+  "Facebook",
+  "Google",
+  "Site",
+  "WhatsApp",
+  "Indicação",
+  "LinkedIn",
+  "Feira/Evento",
+  "Outro",
+] as const;
+
+export interface ItemLote {
+  titulo: string;
+  descricao: string | null;
+}
+
+/**
+ * "Adicionar em lote": uma linha por equipamento no formato "Título | especificações".
+ * Título = antes do 1º "|"; o resto (com os "|") vira a descrição.
+ */
+export function lerLinhasLote(texto: string): ItemLote[] {
+  return texto
+    .split(/\r?\n/)
+    .map((linha) => linha.trim())
+    .filter(Boolean)
+    .map((linha) => {
+      const i = linha.indexOf("|");
+      if (i < 0) return { titulo: linha.slice(0, 200), descricao: null };
+      const titulo = linha.slice(0, i).trim().slice(0, 200);
+      const resto = linha
+        .slice(i + 1)
+        .split("|")
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .join(" | ");
+      return { titulo, descricao: resto || null };
+    })
+    .filter((item) => item.titulo !== "");
+}

@@ -1,0 +1,1117 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.17"
+  }
+  public: {
+    Tables: {
+      backup_equipments_tecnicos_20261023: {
+        Row: {
+          id: string | null
+          itens_inclusos: string | null
+          negociavel: boolean | null
+          tecnicos: Json | null
+        }
+        Insert: {
+          id?: string | null
+          itens_inclusos?: string | null
+          negociavel?: boolean | null
+          tecnicos?: Json | null
+        }
+        Update: {
+          id?: string | null
+          itens_inclusos?: string | null
+          negociavel?: boolean | null
+          tecnicos?: Json | null
+        }
+        Relationships: []
+      }
+      backup_equipments_tecnicos_20261028: {
+        Row: {
+          backup_em: string | null
+          id: string | null
+          tecnicos: Json | null
+        }
+        Insert: {
+          backup_em?: string | null
+          id?: string | null
+          tecnicos?: Json | null
+        }
+        Update: {
+          backup_em?: string | null
+          id?: string | null
+          tecnicos?: Json | null
+        }
+        Relationships: []
+      }
+      backup_watermark_20261029: {
+        Row: {
+          backup_em: string | null
+          id: string | null
+          watermark_opacity: number | null
+          watermark_size: number | null
+        }
+        Insert: {
+          backup_em?: string | null
+          id?: string | null
+          watermark_opacity?: number | null
+          watermark_size?: number | null
+        }
+        Update: {
+          backup_em?: string | null
+          id?: string | null
+          watermark_opacity?: number | null
+          watermark_size?: number | null
+        }
+        Relationships: []
+      }
+      cliente_colecoes: {
+        Row: {
+          cliente_id: string
+          colecao_id: string
+          created_at: string
+        }
+        Insert: {
+          cliente_id: string
+          colecao_id: string
+          created_at?: string
+        }
+        Update: {
+          cliente_id?: string
+          colecao_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_colecoes_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cliente_colecoes_colecao_id_fkey"
+            columns: ["colecao_id"]
+            isOneToOne: false
+            referencedRelation: "colecoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cliente_historico: {
+        Row: {
+          autor: string | null
+          chave: string
+          cliente_id: string
+          created_at: string
+          data: string
+          id: string
+          origem: string
+          texto: string
+        }
+        Insert: {
+          autor?: string | null
+          chave: string
+          cliente_id: string
+          created_at?: string
+          data: string
+          id?: string
+          origem?: string
+          texto: string
+        }
+        Update: {
+          autor?: string | null
+          chave?: string
+          cliente_id?: string
+          created_at?: string
+          data?: string
+          id?: string
+          origem?: string
+          texto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_historico_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cliente_equipamentos: {
+        Row: {
+          cliente_id: string
+          created_at: string
+          equipment_id: string
+        }
+        Insert: {
+          cliente_id: string
+          created_at?: string
+          equipment_id: string
+        }
+        Update: {
+          cliente_id?: string
+          created_at?: string
+          equipment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cliente_equipamentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cliente_equipamentos_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clientes: {
+        Row: {
+          cidade: string | null
+          cnpj: string | null
+          contato_nome: string | null
+          created_at: string
+          email: string | null
+          endereco: string | null
+          estado: string | null
+          id: string
+          nome: string
+          observacoes: string | null
+          origem: string | null
+          status: string
+          telefone: string | null
+          tipo: string
+          updated_at: string
+        }
+        Insert: {
+          cidade?: string | null
+          cnpj?: string | null
+          contato_nome?: string | null
+          created_at?: string
+          email?: string | null
+          endereco?: string | null
+          estado?: string | null
+          id?: string
+          nome: string
+          observacoes?: string | null
+          origem?: string | null
+          status?: string
+          telefone?: string | null
+          tipo?: string
+          updated_at?: string
+        }
+        Update: {
+          cidade?: string | null
+          cnpj?: string | null
+          contato_nome?: string | null
+          created_at?: string
+          email?: string | null
+          endereco?: string | null
+          estado?: string | null
+          id?: string
+          nome?: string
+          observacoes?: string | null
+          origem?: string | null
+          status?: string
+          telefone?: string | null
+          tipo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      colecao_equipments: {
+        Row: {
+          colecao_id: string
+          equipment_id: string
+        }
+        Insert: {
+          colecao_id: string
+          equipment_id: string
+        }
+        Update: {
+          colecao_id?: string
+          equipment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "colecao_equipments_colecao_id_fkey"
+            columns: ["colecao_id"]
+            isOneToOne: false
+            referencedRelation: "colecoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "colecao_equipments_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      colecao_precificacao: {
+        Row: {
+          colecao_id: string
+          comissao_padrao_pct: number | null
+          updated_at: string
+        }
+        Insert: {
+          colecao_id: string
+          comissao_padrao_pct?: number | null
+          updated_at?: string
+        }
+        Update: {
+          colecao_id?: string
+          comissao_padrao_pct?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "colecao_precificacao_colecao_id_fkey"
+            columns: ["colecao_id"]
+            isOneToOne: true
+            referencedRelation: "colecoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      colecoes: {
+        Row: {
+          ativa: boolean
+          capa_equipment_id: string | null
+          created_at: string
+          descricao: string | null
+          estado: string | null
+          id: string
+          mostrar_na_home: boolean
+          nome: string
+          ordem: number
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          ativa?: boolean
+          capa_equipment_id?: string | null
+          created_at?: string
+          descricao?: string | null
+          estado?: string | null
+          id?: string
+          mostrar_na_home?: boolean
+          nome: string
+          ordem?: number
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          ativa?: boolean
+          capa_equipment_id?: string | null
+          created_at?: string
+          descricao?: string | null
+          estado?: string | null
+          id?: string
+          mostrar_na_home?: boolean
+          nome?: string
+          ordem?: number
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "colecoes_capa_equipment_id_fkey"
+            columns: ["capa_equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipment_notas_internas: {
+        Row: {
+          created_at: string
+          equipment_id: string
+          notas: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          equipment_id: string
+          notas?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          equipment_id?: string
+          notas?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_notas_internas_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: true
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vendedoras: {
+        Row: {
+          slug: string
+          nome: string
+          cor: string
+          email: string | null
+          user_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          slug: string
+          nome: string
+          cor?: string
+          email?: string | null
+          user_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          slug?: string
+          nome?: string
+          cor?: string
+          email?: string | null
+          user_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      vendedora_orientacoes: {
+        Row: {
+          vendedora: string
+          projeto_id: string
+          sobre: string | null
+          local: string | null
+          condicoes: string | null
+          dicas: string | null
+          updated_at: string
+        }
+        Insert: {
+          vendedora: string
+          projeto_id: string
+          sobre?: string | null
+          local?: string | null
+          condicoes?: string | null
+          dicas?: string | null
+          updated_at?: string
+        }
+        Update: {
+          vendedora?: string
+          projeto_id?: string
+          sobre?: string | null
+          local?: string | null
+          condicoes?: string | null
+          dicas?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      prospeccao_projetos: {
+        Row: {
+          colecao_id: string
+          unica: boolean
+          destaque: string | null
+          comissao_preco_pct: number | null
+          so_link: boolean
+          nome_publico: string | null
+          slug_publico: string | null
+          descricao_publica: string | null
+          updated_at: string
+        }
+        Insert: {
+          colecao_id: string
+          unica?: boolean
+          destaque?: string | null
+          comissao_preco_pct?: number | null
+          so_link?: boolean
+          nome_publico?: string | null
+          slug_publico?: string | null
+          descricao_publica?: string | null
+          updated_at?: string
+        }
+        Update: {
+          colecao_id?: string
+          unica?: boolean
+          destaque?: string | null
+          comissao_preco_pct?: number | null
+          so_link?: boolean
+          nome_publico?: string | null
+          slug_publico?: string | null
+          descricao_publica?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      vendas: {
+        Row: {
+          vendedora: string | null
+          comissao_vendedora: number | null
+          comissao_pct: number | null
+          created_at: string
+          data_venda: string
+          equipamento: string
+          equipment_id: string | null
+          ganho: number | null
+          id: string
+          observacoes: string | null
+          recebido: boolean
+          recebido_em: string | null
+          updated_at: string
+          valor_venda: number
+        }
+        Insert: {
+          vendedora?: string | null
+          comissao_vendedora?: number | null
+          comissao_pct?: number | null
+          created_at?: string
+          data_venda?: string
+          equipamento: string
+          equipment_id?: string | null
+          ganho?: number | null
+          id?: string
+          observacoes?: string | null
+          recebido?: boolean
+          recebido_em?: string | null
+          updated_at?: string
+          valor_venda: number
+        }
+        Update: {
+          vendedora?: string | null
+          comissao_vendedora?: number | null
+          comissao_pct?: number | null
+          created_at?: string
+          data_venda?: string
+          equipamento?: string
+          equipment_id?: string | null
+          ganho?: number | null
+          id?: string
+          observacoes?: string | null
+          recebido?: boolean
+          recebido_em?: string | null
+          updated_at?: string
+          valor_venda?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vendas_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prospeccao_anuncios: {
+        Row: {
+          vendedora: string | null
+          preco_vendedora: number | null
+          obs_vendedora: string | null
+          destaque: string | null
+          repasse_pct: number | null
+          equipment_id: string
+          updated_at: string
+        }
+        Insert: {
+          vendedora?: string | null
+          preco_vendedora?: number | null
+          obs_vendedora?: string | null
+          destaque?: string | null
+          repasse_pct?: number | null
+          equipment_id: string
+          updated_at?: string
+        }
+        Update: {
+          vendedora?: string | null
+          preco_vendedora?: number | null
+          obs_vendedora?: string | null
+          destaque?: string | null
+          repasse_pct?: number | null
+          equipment_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prospeccao_anuncios_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: true
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prospeccao: {
+        Row: {
+          cargo: string | null
+          contatado: boolean
+          contatado_em: string | null
+          contato_nome: string | null
+          created_at: string
+          email: string | null
+          empresa: string
+          equipment_id: string | null
+          id: string
+          linkedin_url: string | null
+          observacoes: string | null
+          segmento: string | null
+          site_url: string | null
+          telefone: string | null
+          updated_at: string
+        }
+        Insert: {
+          cargo?: string | null
+          contatado?: boolean
+          contatado_em?: string | null
+          contato_nome?: string | null
+          created_at?: string
+          email?: string | null
+          empresa: string
+          equipment_id?: string | null
+          id?: string
+          linkedin_url?: string | null
+          observacoes?: string | null
+          segmento?: string | null
+          site_url?: string | null
+          telefone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cargo?: string | null
+          contatado?: boolean
+          contatado_em?: string | null
+          contato_nome?: string | null
+          created_at?: string
+          email?: string | null
+          empresa?: string
+          equipment_id?: string | null
+          id?: string
+          linkedin_url?: string | null
+          observacoes?: string | null
+          segmento?: string | null
+          site_url?: string | null
+          telefone?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prospeccao_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipment_precificacao: {
+        Row: {
+          comissao_pct: number | null
+          equipment_id: string
+          updated_at: string
+          valor_cliente: number | null
+        }
+        Insert: {
+          comissao_pct?: number | null
+          equipment_id: string
+          updated_at?: string
+          valor_cliente?: number | null
+        }
+        Update: {
+          comissao_pct?: number | null
+          equipment_id?: string
+          updated_at?: string
+          valor_cliente?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_precificacao_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: true
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipment_referencias_preco: {
+        Row: {
+          created_at: string
+          equipment_id: string
+          id: string
+          preco: number | null
+          titulo: string | null
+          url: string | null
+        }
+        Insert: {
+          created_at?: string
+          equipment_id: string
+          id?: string
+          preco?: number | null
+          titulo?: string | null
+          url?: string | null
+        }
+        Update: {
+          created_at?: string
+          equipment_id?: string
+          id?: string
+          preco?: number | null
+          titulo?: string | null
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_referencias_preco_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipments: {
+        Row: {
+          ano: number | null
+          aprovacao: string
+          categoria: string
+          cidade: string | null
+          created_at: string
+          created_by: string | null
+          descricao: string | null
+          destaque: boolean
+          destaque_ordem: number | null
+          draftId: string | null
+          empresa: string | null
+          estado: string
+          fabricante: string
+          fotos: string[]
+          id: string
+          imagem: string | null
+          itens_inclusos: string | null
+          legacy_watermark_photos: string[]
+          modelo: string
+          modo_preco: string | null
+          motivo_recusa: string | null
+          negociavel: boolean
+          novo: boolean
+          ordem_exibicao: number | null
+          preco_anterior: number | null
+          preco_max: number | null
+          preco_min: number | null
+          preco_promocional: number | null
+          preco_reduzido_em: string | null
+          publicado: boolean
+          rascunho: boolean
+          setores: string[]
+          sob_consulta: boolean
+          status: string
+          tecnicos: Json
+          titulo: string | null
+          updated_at: string
+          verificado: boolean
+          video_url: string | null
+          videos: string[]
+          watermark_opacity: number
+          watermark_size: number
+        }
+        Insert: {
+          ano?: number | null
+          aprovacao?: string
+          categoria: string
+          cidade?: string | null
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          destaque?: boolean
+          destaque_ordem?: number | null
+          draftId?: string | null
+          empresa?: string | null
+          estado: string
+          fabricante: string
+          fotos?: string[]
+          id?: string
+          imagem?: string | null
+          itens_inclusos?: string | null
+          legacy_watermark_photos?: string[]
+          modelo: string
+          modo_preco?: string | null
+          motivo_recusa?: string | null
+          negociavel?: boolean
+          novo?: boolean
+          ordem_exibicao?: number | null
+          preco_anterior?: number | null
+          preco_max?: number | null
+          preco_min?: number | null
+          preco_promocional?: number | null
+          preco_reduzido_em?: string | null
+          publicado?: boolean
+          rascunho?: boolean
+          setores?: string[]
+          sob_consulta?: boolean
+          status?: string
+          tecnicos?: Json
+          titulo?: string | null
+          updated_at?: string
+          verificado?: boolean
+          video_url?: string | null
+          videos?: string[]
+          watermark_opacity?: number
+          watermark_size?: number
+        }
+        Update: {
+          ano?: number | null
+          aprovacao?: string
+          categoria?: string
+          cidade?: string | null
+          created_at?: string
+          created_by?: string | null
+          descricao?: string | null
+          destaque?: boolean
+          destaque_ordem?: number | null
+          draftId?: string | null
+          empresa?: string | null
+          estado?: string
+          fabricante?: string
+          fotos?: string[]
+          id?: string
+          imagem?: string | null
+          itens_inclusos?: string | null
+          legacy_watermark_photos?: string[]
+          modelo?: string
+          modo_preco?: string | null
+          motivo_recusa?: string | null
+          negociavel?: boolean
+          novo?: boolean
+          ordem_exibicao?: number | null
+          preco_anterior?: number | null
+          preco_max?: number | null
+          preco_min?: number | null
+          preco_promocional?: number | null
+          preco_reduzido_em?: string | null
+          publicado?: boolean
+          rascunho?: boolean
+          setores?: string[]
+          sob_consulta?: boolean
+          status?: string
+          tecnicos?: Json
+          titulo?: string | null
+          updated_at?: string
+          verificado?: boolean
+          video_url?: string | null
+          videos?: string[]
+          watermark_opacity?: number
+          watermark_size?: number
+        }
+        Relationships: []
+      }
+      leads: {
+        Row: {
+          cidade: string | null
+          codigo: string | null
+          created_at: string
+          email: string
+          empresa: string
+          equipamento: string
+          equipamento_id: string | null
+          estado: string | null
+          id: string
+          interesse_em: string
+          nome: string
+          origem: string
+          status: string
+          telefone: string
+        }
+        Insert: {
+          cidade?: string | null
+          codigo?: string | null
+          created_at?: string
+          email: string
+          empresa: string
+          equipamento: string
+          equipamento_id?: string | null
+          estado?: string | null
+          id?: string
+          interesse_em?: string
+          nome: string
+          origem?: string
+          status?: string
+          telefone: string
+        }
+        Update: {
+          cidade?: string | null
+          codigo?: string | null
+          created_at?: string
+          email?: string
+          empresa?: string
+          equipamento?: string
+          equipamento_id?: string | null
+          estado?: string | null
+          id?: string
+          interesse_em?: string
+          nome?: string
+          origem?: string
+          status?: string
+          telefone?: string
+        }
+        Relationships: []
+      }
+      solicitacoes_venda: {
+        Row: {
+          categoria: string
+          created_at: string
+          descricao: string
+          email: string
+          empresa: string | null
+          fotos: string[]
+          id: string
+          nome: string
+          status: string
+          telefone: string
+        }
+        Insert: {
+          categoria: string
+          created_at?: string
+          descricao: string
+          email: string
+          empresa?: string | null
+          fotos?: string[]
+          id?: string
+          nome: string
+          status?: string
+          telefone: string
+        }
+        Update: {
+          categoria?: string
+          created_at?: string
+          descricao?: string
+          email?: string
+          empresa?: string | null
+          fotos?: string[]
+          id?: string
+          nome?: string
+          status?: string
+          telefone?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      whatsapp_cliques: {
+        Row: {
+          created_at: string
+          equipment_id: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          equipment_id: string
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          equipment_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_cliques_equipment_id_fkey"
+            columns: ["equipment_id"]
+            isOneToOne: false
+            referencedRelation: "equipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      definir_colecoes_equipment: {
+        Args: { _colecoes: string[]; _equipment: string }
+        Returns: undefined
+      }
+      salvar_colecao: {
+        Args: {
+          _ativa: boolean
+          _capa: string
+          _descricao: string
+          _equipments: string[]
+          _home: boolean
+          _id: string
+          _nome: string
+          _ordem: number
+          _slug: string
+        }
+        Returns: string
+      }
+    }
+    Enums: {
+      app_role: "admin" | "user"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: ["admin", "user"],
+    },
+  },
+} as const
