@@ -1413,7 +1413,7 @@ function TelaEmpresa({
           {campo("Data da visita", <Input className="h-10 rounded-2xl" type="date" value={d.data_visita} onChange={muda("data_visita")} />, true)}
         </div>
       </div>
-      <div className="sticky bottom-0 flex gap-2 border-t border-border bg-surface p-3">
+      <div className="sticky bottom-0 flex gap-2 border-t border-border bg-surface p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" className="flex-1 rounded-2xl" onClick={onPular}>
           Pular
         </Button>
