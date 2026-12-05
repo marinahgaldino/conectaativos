@@ -1,0 +1,4 @@
+-- Preço só para a vendedora (não aparece no site) e observação da administradora por anúncio.
+alter table public.prospeccao_anuncios
+  add column if not exists preco_vendedora numeric(14,2),
+  add column if not exists obs_vendedora text;

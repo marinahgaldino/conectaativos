@@ -1,0 +1,50 @@
+-- Vendedoras: painel próprio de cada uma (Fabia, Gabi), com cor editável,
+-- anúncios atribuídos, orientações da administradora por projeto e vendas.
+create table if not exists public.vendedoras (
+  slug text primary key,
+  nome text not null,
+  cor text not null default '#4A5160',
+  email text,
+  user_id uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+insert into public.vendedoras (slug, nome, cor) values
+  ('fabia', 'Fabia', '#4B5320'),
+  ('gabi', 'Gabi', '#B97A8E')
+on conflict (slug) do nothing;
+
+alter table public.vendedoras enable row level security;
+drop policy if exists "Admin gerencia vendedoras" on public.vendedoras;
+create policy "Admin gerencia vendedoras" on public.vendedoras
+  for all to authenticated
+  using (private.has_role(auth.uid(), 'admin'::app_role))
+  with check (private.has_role(auth.uid(), 'admin'::app_role));
+
+-- Orientações da administradora para a vendedora, por projeto ("geral" = anúncios sem projeto).
+create table if not exists public.vendedora_orientacoes (
+  vendedora text not null references public.vendedoras(slug) on delete cascade,
+  projeto_id text not null,
+  sobre text,
+  local text,
+  condicoes text,
+  dicas text,
+  updated_at timestamptz not null default now(),
+  primary key (vendedora, projeto_id)
+);
+alter table public.vendedora_orientacoes enable row level security;
+drop policy if exists "Admin gerencia orientações" on public.vendedora_orientacoes;
+create policy "Admin gerencia orientações" on public.vendedora_orientacoes
+  for all to authenticated
+  using (private.has_role(auth.uid(), 'admin'::app_role))
+  with check (private.has_role(auth.uid(), 'admin'::app_role));
+
+-- Qual vendedora cuida de cada anúncio (o repasse já fica nesta mesma tabela).
+alter table public.prospeccao_anuncios
+  add column if not exists vendedora text references public.vendedoras(slug) on delete set null;
+create index if not exists prospeccao_anuncios_vendedora_idx on public.prospeccao_anuncios (vendedora);
+
+-- De quem foi a venda e quanto é a comissão dela.
+alter table public.vendas
+  add column if not exists vendedora text references public.vendedoras(slug) on delete set null,
+  add column if not exists comissao_vendedora numeric(14,2);
