@@ -211,6 +211,21 @@ export const getPainelVendedora = createServerFn({ method: "GET" })
       }
     }
 
+    // Repasse que vale para cada anúncio: regra 38/45/7 (teto 45%) ou o ajuste manual.
+    const trazidoPor = new Map<string, string | null>();
+    if (ids.length) {
+      const { data: donos } = await sb
+        .from("cliente_equipamentos")
+        .select("equipment_id, clientes(trazido_por)")
+        .in("equipment_id", ids);
+      for (const d of donos ?? [])
+        trazidoPor.set(
+          d.equipment_id as string,
+          ((d.clientes as unknown as { trazido_por: string | null } | null)?.trazido_por) ?? null,
+        );
+    }
+    const { pctVendedora } = await import("@/lib/comissao-regra");
+
     const p = VENDEDORAS_PADRAO[data.slug];
     return {
       vendedora: {
@@ -221,7 +236,13 @@ export const getPainelVendedora = createServerFn({ method: "GET" })
       repasses: Object.fromEntries(
         (atrib.data ?? []).map((a) => [
           a.equipment_id,
-          !admin || a.repasse_pct == null ? null : Number(a.repasse_pct),
+          !admin
+            ? null
+            : pctVendedora(
+                data.slug,
+                trazidoPor.get(a.equipment_id as string) ?? null,
+                a.repasse_pct == null ? null : Number(a.repasse_pct),
+              ),
         ]),
       ),
       extras: Object.fromEntries(
