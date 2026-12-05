@@ -16,6 +16,7 @@ import {
   Trash2,
   Upload,
   X,
+  ArrowLeft,
   Type,
   Image as ImageIcon,
   List,
@@ -242,7 +243,7 @@ export function EstudioNovo() {
   const [carregandoFotoAnuncio, setCarregandoFotoAnuncio] = useState<string | null>(null);
   const [exportando, setExportando] = useState<FormatoId | null>(null);
   // Ferramenta aberta ao lado da arte (como no Instagram: um botão por coisa a editar).
-  const [ferramenta, setFerramenta] = useState<string>("fotos");
+  const [ferramenta, setFerramenta] = useState<string | null>(null);
   const [fotoBaixoAtiva, setFotoBaixoAtiva] = useState<string | null>(null);
   const [temModelo, setTemModelo] = useState(false);
   const [secoes, setSecoes] = useState<Record<string, boolean>>({
@@ -884,7 +885,10 @@ export function EstudioNovo() {
     arrasto.current = null;
     if (d && !d.moveu) {
       const pt = pontoCanvas(e);
-      if (pt) setFerramenta(ferramentaEm(pt.x, pt.y));
+      if (pt) {
+        const alvo = ferramentaEm(pt.x, pt.y);
+        setFerramenta((atual) => (atual === alvo ? null : alvo));
+      }
     }
   };
   // Zoom com a rodinha do mouse (ou pinça no trackpad) em cima da foto.
@@ -921,7 +925,7 @@ export function EstudioNovo() {
         { id: "ajustes", rotulo: "Ajustes", icone: SlidersHorizontal },
         { id: "modelos", rotulo: "Salvos", icone: Bookmark },
       ];
-  const ferramentaAtiva = ferramentas.some((t) => t.id === ferramenta) ? ferramenta : "fotos";
+  const ferramentaAtiva = ferramenta;
   const MODELOS_VISUAIS: { id: "atual" | "industrial" | "preco"; rotulo: string; fundo: string }[] = [
     { id: "atual", rotulo: "Atual", fundo: "linear-gradient(180deg,#334155 0%,#111827 100%)" },
     { id: "industrial", rotulo: "Industrial", fundo: "linear-gradient(180deg,#475569 0%,#1E2533 100%)" },
@@ -1376,157 +1380,186 @@ export function EstudioNovo() {
     }
   };
 
-  const botoesBaixar = (
-    <div className="flex flex-wrap justify-center gap-2">
-      {imagens.video && !industrial && !precoModelo && (
-        <Button className="min-h-11 rounded-2xl" onClick={() => void exportarVideo(formato)} disabled={exportando !== null}>
-          {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-          Baixar vídeo ({dims.w}×{dims.h})
-        </Button>
-      )}
-      <Button className="min-h-11 rounded-2xl" variant={imagens.video && !industrial && !precoModelo ? "outline" : "default"} onClick={() => exportar(formato)} disabled={exportando !== null || recortando}>
-        {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-        Baixar {rotuloFormato(formato)} ({dims.w}×{dims.h})
-      </Button>
-      {formatosDisponiveis.filter((id) => id !== formato).map((id) => (
-        <Button key={id} className="min-h-11 rounded-2xl" variant="outline" onClick={() => exportar(id)} disabled={exportando !== null || recortando}>
-          {exportando === id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-          {rotuloFormato(id)}
-        </Button>
-      ))}
-    </div>
-  );
+  // Tamanho da arte: o maior possível dentro do espaço livre, sem distorcer.
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [tamArte, setTamArte] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    const medir = () => {
+      const esc = Math.min(el.clientWidth / dims.w, el.clientHeight / dims.h);
+      setTamArte({ w: Math.max(0, Math.floor(dims.w * esc)), h: Math.max(0, Math.floor(dims.h * esc)) });
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [dims.w, dims.h]);
 
-  return (
-    <div className="min-w-0 space-y-4 pb-[env(safe-area-inset-bottom)] [&_input:not([type=color])]:min-h-11 [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base sm:[&_input:not([type=color])]:min-h-9 sm:[&_input:not([type=color])]:text-sm">
-      {/* Topo: anúncio e formato */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 lg:flex-row lg:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <Input
-            value={buscaAnuncio}
-            onChange={(e) => setBuscaAnuncio(e.target.value)}
-            placeholder="Buscar anúncio…"
-            aria-label="Buscar anúncio"
-            className="h-11 w-36 shrink-0 rounded-full sm:h-9 sm:w-44"
-          />
-          <Select value={anuncioId} onValueChange={puxarAnuncio}>
-            <SelectTrigger className="h-11 min-w-0 flex-1 rounded-full sm:h-9 [&>span]:truncate">
-              <SelectValue placeholder="Escolha o anúncio do post…" />
-            </SelectTrigger>
-            <SelectContent className="max-w-[calc(100vw-32px)]">
-              {anunciosFiltrados(anuncios, buscaAnuncio, anuncioId).map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.titulo || [a.fabricante, a.modelo].filter(Boolean).join(" ") || "Sem título"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {carregandoAnuncio && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />}
+  const tituloAnuncio = anuncios.find((a) => a.id === anuncioId);
+  const nomeAnuncio = tituloAnuncio ? tituloAnuncio.titulo || [tituloAnuncio.fabricante, tituloAnuncio.modelo].filter(Boolean).join(" ") : "";
+  const abrir = (id: string) => setFerramenta((atual) => (atual === id ? null : id));
+  const barra = [{ id: "modelos", rotulo: "Modelos", icone: Sparkles }, ...ferramentas];
+  const tituloFolha =
+    ferramentaAtiva === "anuncio" ? "Anúncio" : ferramentaAtiva === "baixar" ? "Baixar" : ferramentaAtiva === "modelos" ? "Modelos" : ferramentas.find((t) => t.id === ferramentaAtiva)?.rotulo;
+
+  const conteudoFolha = () => {
+    if (ferramentaAtiva === "anuncio")
+      return (
+        <div className="space-y-2">
+          <Input value={buscaAnuncio} onChange={(e) => setBuscaAnuncio(e.target.value)} placeholder="Buscar por nome, marca ou modelo…" aria-label="Buscar anúncio" autoFocus />
+          <div className="max-h-[32svh] space-y-1 overflow-y-auto">
+            {anunciosFiltrados(anuncios, buscaAnuncio, anuncioId).map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => {
+                  void puxarAnuncio(a.id);
+                  setFerramenta(null);
+                }}
+                className={`block w-full truncate rounded-xl px-3 py-2.5 text-left text-sm ${a.id === anuncioId ? "bg-primary text-primary-foreground" : "hover:bg-white/5"}`}
+              >
+                {a.titulo || [a.fabricante, a.modelo].filter(Boolean).join(" ") || "Sem título"}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto">
-          {formatosDisponiveis.map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => trocarFormato(id)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${formato === id ? "bg-graphite text-white" : "border border-border bg-background text-foreground hover:border-primary/40"}`}
-            >
-              {rotuloFormato(id)}
-            </button>
+      );
+    if (ferramentaAtiva === "baixar")
+      return (
+        <div className="grid gap-2">
+          {imagens.video && !industrial && !precoModelo && (
+            <Button className="min-h-11 rounded-2xl" onClick={() => void exportarVideo(formato)} disabled={exportando !== null}>
+              {exportando === formato ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Vídeo {rotuloFormato(formato)}
+            </Button>
+          )}
+          {[formato, ...formatosDisponiveis.filter((id) => id !== formato)].map((id, k) => (
+            <Button key={id} className="min-h-11 justify-between rounded-2xl" variant={k === 0 ? "default" : "outline"} onClick={() => exportar(id)} disabled={exportando !== null || recortando}>
+              <span className="flex items-center">
+                {exportando === id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                {rotuloFormato(id)}
+              </span>
+              <span className="text-xs opacity-70">{FORMATOS[id].w}×{FORMATOS[id].h}</span>
+            </Button>
           ))}
         </div>
-      </div>
-
-      {/* Meio: arte grande + ferramentas ao lado (como no Instagram) */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-center">
-        <div className="min-w-0 lg:sticky lg:top-6">
-          <div
-            className="relative mx-auto w-full min-w-0 max-w-[min(440px,calc(62svh*var(--proporcao)))] overflow-hidden rounded-[22px] border-[5px] border-graphite bg-graphite shadow-lg"
-            style={{ "--proporcao": dims.w / dims.h } as React.CSSProperties}
-          >
-            {fontesProntas ? (
-              <canvas
-                ref={canvasRef}
-                onPointerDown={aoApertar}
-                onPointerMove={aoMover}
-                onPointerUp={aoSoltar}
-                onPointerCancel={() => (arrasto.current = null)}
-                className="block h-auto w-full min-w-0 max-w-full cursor-grab touch-none active:cursor-grabbing"
-              />
-            ) : (
-              <div className="flex aspect-[4/5] items-center justify-center text-sm text-graphite-foreground/70">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando o estúdio…
-              </div>
-            )}
-            {fontesProntas && !precoModelo && (
-              <div className="absolute right-2 flex -translate-y-1/2 flex-col gap-1" style={{ top: `${Math.min(92, Math.max(8, blocoTopo * 100))}%` }}>
-                <button type="button" aria-label="Subir título e itens" title="Subir título e itens" disabled={(f.textosDeslocamentoY ?? 0) <= -0.5} onClick={() => ajustarTextos(-0.01)} className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background/90 text-foreground shadow-sm disabled:opacity-40">
-                  <ArrowUp className="h-4 w-4" />
-                </button>
-                <button type="button" aria-label="Descer título e itens" title="Descer título e itens" disabled={(f.textosDeslocamentoY ?? 0) >= 0} onClick={() => ajustarTextos(0.01)} className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background/90 text-foreground shadow-sm disabled:opacity-40">
-                  <ArrowDown className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-          <p className="mt-2 text-center text-xs text-muted-foreground">Toque num texto para editar · arraste a foto para enquadrar · role para dar zoom</p>
-          {!industrial && !precoModelo && (
-            <div className="mt-2 flex justify-center">
-              <Button size="sm" variant={modoInteira ? "default" : "outline"} className="h-11 rounded-full text-xs sm:h-8" onClick={() => definirEnquadramento(modoInteira ? "preencher" : "inteira-desfoque")}>
-                {modoInteira ? "Preencher o quadro" : "Mostrar equipamento inteiro"}
-              </Button>
-            </div>
-          )}
-          {industrial && recortando && <p role="status" className="mt-2 flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Recortando...</p>}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 lg:flex-row">
-          {/* Botões redondos das ferramentas */}
-          <div className="flex gap-3 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
-            {ferramentas.map((t) => {
-              const Icone = t.icone;
-              const ativo = ferramentaAtiva === t.id;
-              return (
-                <button key={t.id} type="button" onClick={() => setFerramenta(t.id)} className="flex shrink-0 flex-col items-center gap-1 lg:flex-row lg:gap-3">
-                  <span className={`grid h-11 w-11 place-items-center rounded-full border transition-colors ${ativo ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary/40"}`}>
-                    <Icone className="h-5 w-5" />
-                  </span>
-                  <span className={`text-xs font-medium lg:text-sm ${ativo ? "text-primary" : "text-foreground"}`}>{t.rotulo}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Campos da ferramenta escolhida */}
-          <div className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 lg:w-[340px]">
-            <p className="font-semibold text-foreground">{ferramentas.find((t) => t.id === ferramentaAtiva)?.rotulo}</p>
-            {precoModelo ? painelPreco() : painelPadrao()}
-          </div>
-        </div>
-      </div>
-
-      {/* Modelos visuais */}
-      <div>
-        <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground">Modelos</p>
-        <div className="flex justify-center gap-4">
+      );
+    if (ferramentaAtiva === "modelos")
+      return (
+        <div className="flex gap-4 overflow-x-auto pb-1">
           {MODELOS_VISUAIS.map((m) => {
             const ativo = (estado.estilo ?? "atual") === m.id;
             return (
-              <button key={m.id} type="button" onClick={() => setEstado((prev) => ({ ...prev, estilo: m.id }))} className="flex flex-col items-center gap-1">
-                <span className={`block h-24 w-16 rounded-xl ${ativo ? "ring-[3px] ring-primary ring-offset-2" : ""}`} style={{ background: m.fundo }} />
-                <span className={`text-xs ${ativo ? "font-semibold text-primary" : "text-foreground"}`}>{m.rotulo}</span>
+              <button key={m.id} type="button" onClick={() => setEstado((prev) => ({ ...prev, estilo: m.id }))} className="flex shrink-0 flex-col items-center gap-1.5">
+                <span className={`block h-24 w-16 rounded-xl ${ativo ? "ring-[3px] ring-primary ring-offset-2 ring-offset-[#151B26]" : "opacity-80"}`} style={{ background: m.fundo }} />
+                <span className={`text-xs ${ativo ? "font-semibold text-white" : "text-white/70"}`}>{m.rotulo}</span>
               </button>
             );
           })}
         </div>
+      );
+    return precoModelo ? painelPreco() : painelPadrao();
+  };
+
+  return (
+    // Estúdio em tela cheia, escuro, pensado primeiro para o celular: arte no meio, menu embaixo.
+    <div className="dark fixed inset-0 z-[60] flex flex-col bg-[#0B0F16] text-white [&_input:not([type=color])]:min-h-11 [&_input:not([type=color])]:min-w-0 [&_input:not([type=color])]:text-base">
+      {/* Topo */}
+      <div className="flex items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+        <a href="/admin" aria-label="Voltar ao painel" className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/10">
+          <ArrowLeft className="h-5 w-5" />
+        </a>
+        <button type="button" onClick={() => abrir("anuncio")} className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-left text-sm">
+          <Search className="h-4 w-4 shrink-0 opacity-70" />
+          <span className="min-w-0 flex-1 truncate">{nomeAnuncio || "Escolher anúncio"}</span>
+          {carregandoAnuncio ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <ChevronDown className="h-4 w-4 shrink-0 opacity-70" />}
+        </button>
+        <Button type="button" size="sm" className="h-10 shrink-0 rounded-full px-4" onClick={() => abrir("baixar")}>
+          <Download className="mr-1.5 h-4 w-4" /> Baixar
+        </Button>
       </div>
 
-      {botoesBaixar}
+      {/* Formatos */}
+      <div className="flex justify-center gap-1.5 overflow-x-auto px-3 pb-2">
+        {formatosDisponiveis.map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => trocarFormato(id)}
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${formato === id ? "bg-white text-[#0B0F16]" : "bg-white/10 text-white/80"}`}
+          >
+            {rotuloFormato(id)}
+          </button>
+        ))}
+      </div>
 
-      <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Lock className="h-3.5 w-3.5 shrink-0" />
-        O Estúdio de Posts é visível só para você, dentro do painel.
+      {/* Arte */}
+      <div className="relative min-h-0 flex-1 px-3">
+        <div ref={areaRef} className="flex h-full w-full items-center justify-center">
+        <div
+          className="relative overflow-hidden rounded-xl bg-black shadow-2xl"
+          style={{ width: tamArte.w || undefined, height: tamArte.h || undefined }}
+        >
+          {fontesProntas ? (
+            <canvas
+              ref={canvasRef}
+              onPointerDown={aoApertar}
+              onPointerMove={aoMover}
+              onPointerUp={aoSoltar}
+              onPointerCancel={() => (arrasto.current = null)}
+              className="block h-full w-full touch-none"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-white/70">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando o estúdio…
+            </div>
+          )}
+          {fontesProntas && !precoModelo && (
+            <div className="absolute right-2 flex -translate-y-1/2 flex-col gap-1" style={{ top: `${Math.min(92, Math.max(8, blocoTopo * 100))}%` }}>
+              <button type="button" aria-label="Subir título e itens" disabled={(f.textosDeslocamentoY ?? 0) <= -0.5} onClick={() => ajustarTextos(-0.01)} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 disabled:opacity-40">
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <button type="button" aria-label="Descer título e itens" disabled={(f.textosDeslocamentoY ?? 0) >= 0} onClick={() => ajustarTextos(0.01)} className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 disabled:opacity-40">
+                <ArrowDown className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+        </div>
+        {industrial && recortando && (
+          <p role="status" className="absolute bottom-2 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1 text-xs"><Loader2 className="h-3.5 w-3.5 animate-spin" />Recortando...</p>
+        )}
+      </div>
+      {!ferramentaAtiva && <p className="px-3 pt-1.5 text-center text-[11px] text-white/50">Toque num texto para editar · arraste a foto para enquadrar</p>}
+
+      {/* Folha da ferramenta (abre por cima do menu) */}
+      {ferramentaAtiva && (
+        <div className="mx-2 mt-2 max-h-[42svh] overflow-y-auto rounded-2xl bg-[#151B26] p-4 text-foreground shadow-2xl">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="font-semibold text-white">{tituloFolha}</p>
+            <button type="button" aria-label="Fechar" onClick={() => setFerramenta(null)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-white/10">
+              <X className="h-4 w-4 text-white" />
+            </button>
+          </div>
+          <div className="space-y-4">{conteudoFolha()}</div>
+        </div>
+      )}
+
+      {/* Menu embaixo */}
+      <div className="mt-2 flex justify-around gap-1 overflow-x-auto border-t border-white/10 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
+        {barra.map((t) => {
+          const Icone = t.icone;
+          const ativo = ferramentaAtiva === t.id;
+          return (
+            <button key={t.id} type="button" onClick={() => abrir(t.id)} className={`flex min-w-[56px] shrink-0 flex-col items-center gap-1 rounded-xl px-1.5 py-1 ${ativo ? "text-white" : "text-white/60"}`}>
+              <span className={`grid h-9 w-9 place-items-center rounded-full ${ativo ? "bg-primary" : ""}`}>
+                <Icone className="h-5 w-5" />
+              </span>
+              <span className="text-[11px] font-medium">{t.rotulo}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
