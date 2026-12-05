@@ -194,15 +194,13 @@ export function DisponibilidadeCard({ clienteId, equipamentos }: { clienteId: st
           </button>
 
           <p className="mt-2 text-xs text-metal">
-            {!d.temTelefone
-              ? "Cadastre o telefone do cliente para enviar."
-              : !noSite.length
-                ? "Nenhum equipamento deste cliente está no site agora."
-                : modelo.isLoading
-                  ? "Verificando o modelo de mensagem…"
-                  : aprovado
-                    ? "Mensagem do WhatsApp aprovada pela Meta. Cada envio é cobrado pela Meta (centavos)."
-                    : `Mensagem do WhatsApp: ${MODELO_TXT[modeloStatus ?? ""] ?? "ainda não cadastrada"}.${modelo.data && "motivo" in modelo.data && modelo.data.motivo ? ` Motivo: ${modelo.data.motivo}` : ""}`}
+            {!d.temTelefone && "Cadastre o telefone do cliente para enviar. "}
+            {d.temTelefone && !noSite.length && "Nenhum equipamento deste cliente está no site agora. "}
+            {modelo.isLoading
+              ? "Verificando o modelo de mensagem…"
+              : aprovado
+                ? "Mensagem do WhatsApp aprovada pela Meta. Cada envio é cobrado pela Meta (centavos)."
+                : `Mensagem do WhatsApp: ${MODELO_TXT[modeloStatus ?? ""] ?? "ainda não cadastrada"}.${modelo.data && "motivo" in modelo.data && modelo.data.motivo ? ` Motivo: ${modelo.data.motivo}` : ""}`}
             {!aprovado && !modelo.isLoading && (!modeloStatus || modeloStatus === "NAO_CADASTRADO") && (
               <button type="button" className="ml-1 font-semibold text-primary hover:underline" disabled={!!ocupado} onClick={() => void cadastrarModelo()}>
                 {ocupado === "modelo" ? "Enviando…" : "Cadastrar na Meta"}
