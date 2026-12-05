@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useEnvioInventario } from "@/components/inventario/envio";
-import { addArea, appInventarios, getInventario, getItem, salvarDadosEmpresa, type ItemLista } from "@/lib/inventario.functions";
+import { addArea, appInventarios, getInventario, getItem, salvarDadosEmpresa, salvarItem, type ItemLista } from "@/lib/inventario.functions";
 import { guardarItem, lerCache, registrarModoOffline, salvarCache, salvarListaCache, sessaoGuardada, type DadosEmpresa } from "@/lib/inventario-offline";
 import { cn } from "@/lib/utils";
 
@@ -156,7 +156,8 @@ function ColetaPage() {
   const inputGaleria = useRef<HTMLInputElement>(null);
   const inputVideo = useRef<HTMLInputElement>(null);
   // Um vídeo por item; vai para o canal do YouTube da Conecta Ativos depois que o item sobe.
-  const [video, setVideo] = useState<{ blob: Blob; url: string; segundos: number | null } | null>(null);
+  const [video, setVideo] = useState<{ blob: Blob; url: string; segundos: number | null; qualidade?: string } | null>(null);
+  const [gravadorVideo, setGravadorVideo] = useState(false);
   const [camera, setCamera] = useState(false);
   const rec = useRef<Reconhecedor | null>(null);
   const gravador = useRef<MediaRecorder | null>(null);
@@ -525,6 +526,23 @@ function ColetaPage() {
             el.src = url;
           }}
         />
+        {gravadorVideo && (
+          <GravadorVideo
+            onPronto={(blob, segundos, qualidade) => {
+              setGravadorVideo(false);
+              const url = URL.createObjectURL(blob);
+              setVideo((v) => {
+                if (v) URL.revokeObjectURL(v.url);
+                return { blob, url, segundos, qualidade };
+              });
+            }}
+            onCameraDoCelular={() => {
+              setGravadorVideo(false);
+              inputVideo.current?.click();
+            }}
+            onFechar={() => setGravadorVideo(false)}
+          />
+        )}
         {video ? (
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-background p-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FF0000]/10 text-[#FF0000]">
@@ -534,6 +552,7 @@ function ColetaPage() {
               <span className="block text-sm font-semibold text-graphite">
                 Vídeo gravado
                 {video.segundos != null && ` · ${Math.floor(video.segundos / 60)}:${String(video.segundos % 60).padStart(2, "0")}`}
+                {video.qualidade ? ` · ${video.qualidade}` : ""}
                 {` · ${(video.blob.size / 1_048_576).toFixed(0)} MB`}
               </span>
               <span className="block text-xs text-metal">Na fila para o YouTube · sobe depois das fotos</span>
@@ -555,7 +574,11 @@ function ColetaPage() {
         ) : (
           <button
             type="button"
-            onClick={() => inputVideo.current?.click()}
+            onClick={() => {
+              // Gravador próprio em alta qualidade; sem suporte, usa a câmera do celular.
+              if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") setGravadorVideo(true);
+              else inputVideo.current?.click();
+            }}
             className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background p-3 text-left"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-graphite text-white">
@@ -729,6 +752,150 @@ function CameraRapida({
   );
 }
 
+/**
+ * Gravador de vídeo próprio: pede a melhor resolução que a câmera traseira der (até 4K) e grava
+ * com taxa alta. A câmera do sistema, chamada pelo app, reduz a qualidade — por isso este gravador.
+ */
+function GravadorVideo({
+  onPronto,
+  onCameraDoCelular,
+  onFechar,
+}: {
+  onPronto: (b: Blob, segundos: number, qualidade: string) => void;
+  onCameraDoCelular: () => void;
+  onFechar: () => void;
+}) {
+  const tela = useRef<HTMLVideoElement>(null);
+  const fluxo = useRef<MediaStream | null>(null);
+  const gravador = useRef<MediaRecorder | null>(null);
+  const pedacos = useRef<Blob[]>([]);
+  const inicio = useRef(0);
+  const [falhou, setFalhou] = useState(false);
+  const [gravando, setGravando] = useState(false);
+  const [segundos, setSegundos] = useState(0);
+  const [qualidade, setQualidade] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: true,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } },
+      })
+      .then((s) => {
+        if (!vivo) return s.getTracks().forEach((t) => t.stop());
+        fluxo.current = s;
+        const cfg = s.getVideoTracks()[0]?.getSettings();
+        const lado = Math.min(cfg?.width ?? 0, cfg?.height ?? 0);
+        setQualidade(lado >= 2000 ? "4K" : lado >= 1000 ? "Full HD" : lado >= 700 ? "HD" : lado ? `${lado}p` : "");
+        if (tela.current) {
+          tela.current.srcObject = s;
+          void tela.current.play().catch(() => undefined);
+        }
+      })
+      .catch(() => setFalhou(true));
+    return () => {
+      vivo = false;
+      gravador.current?.state === "recording" && gravador.current.stop();
+      fluxo.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!gravando) return;
+    const t = window.setInterval(() => setSegundos(Math.round((Date.now() - inicio.current) / 1000)), 250);
+    return () => window.clearInterval(t);
+  }, [gravando]);
+
+  const iniciar = () => {
+    const s = fluxo.current;
+    if (!s) return;
+    const tipo = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=h264", "video/webm"].find((t) => MediaRecorder.isTypeSupported?.(t));
+    const cfg = s.getVideoTracks()[0]?.getSettings();
+    const lado = Math.min(cfg?.width ?? 0, cfg?.height ?? 0);
+    // Taxa alta para não perder detalhe (plaquetas, soldas): 4K 35 Mbps, Full HD 16 Mbps, abaixo 8 Mbps.
+    const bps = lado >= 2000 ? 35_000_000 : lado >= 1000 ? 16_000_000 : 8_000_000;
+    let g: MediaRecorder;
+    try {
+      g = new MediaRecorder(s, { ...(tipo ? { mimeType: tipo } : {}), videoBitsPerSecond: bps, audioBitsPerSecond: 128_000 });
+    } catch {
+      g = new MediaRecorder(s);
+    }
+    pedacos.current = [];
+    g.ondataavailable = (e) => e.data.size && pedacos.current.push(e.data);
+    g.onstop = () => {
+      const blob = new Blob(pedacos.current, { type: (g.mimeType || tipo || "video/mp4").split(";")[0] });
+      if (blob.size) onPronto(blob, Math.round((Date.now() - inicio.current) / 1000), qualidade);
+    };
+    g.start(1000);
+    gravador.current = g;
+    inicio.current = Date.now();
+    setSegundos(0);
+    setGravando(true);
+    navigator.vibrate?.(30);
+  };
+
+  const parar = () => {
+    setGravando(false);
+    navigator.vibrate?.(30);
+    gravador.current?.stop();
+  };
+
+  const tempo = `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
+  return (
+    <div className="fixed inset-0 z-[70] flex flex-col bg-black text-white">
+      <div className="flex items-center gap-3 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <button type="button" aria-label="Fechar câmera" onClick={onFechar} disabled={gravando} className="p-1 disabled:opacity-40">
+          <X className="h-7 w-7" />
+        </button>
+        <span className="min-w-0 flex-1 text-center">
+          {gravando ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#E11D48] px-3 py-1 font-semibold tabular-nums">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> {tempo}
+            </span>
+          ) : (
+            <>
+              <span className="block font-semibold">Vídeo do item</span>
+              <span className="block text-xs opacity-80">Recomendado: até 1 min · mostre o equipamento em volta e a plaqueta</span>
+            </>
+          )}
+        </span>
+        <span className="w-9 text-right text-xs font-semibold opacity-80">{qualidade}</span>
+      </div>
+
+      <div className="relative min-h-0 flex-1">
+        {falhou ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
+            <p>Não foi possível abrir a câmera aqui.</p>
+            <Button type="button" className="rounded-2xl" onClick={onCameraDoCelular}>
+              <Video className="h-4 w-4" /> Usar a câmera do celular
+            </Button>
+          </div>
+        ) : (
+          <video ref={tela} playsInline muted autoPlay className="h-full w-full object-cover" />
+        )}
+        {gravando && segundos >= 60 && (
+          <p className="absolute inset-x-0 bottom-3 text-center text-xs">
+            <span className="rounded-full bg-black/60 px-3 py-1">Passou de 1 min · pode continuar se precisar</span>
+          </p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-center px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5">
+        <button
+          type="button"
+          aria-label={gravando ? "Parar gravação" : "Gravar"}
+          onClick={() => (gravando ? parar() : iniciar())}
+          disabled={falhou}
+          className="grid h-20 w-20 place-items-center rounded-full border-4 border-white disabled:opacity-40"
+        >
+          <span className={cn("bg-[#E11D48] transition-all", gravando ? "h-8 w-8 rounded-lg" : "h-16 w-16 rounded-full")} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const STATUS_ITEM: Record<string, { rotulo: string; classe: string }> = {
   pronto: { rotulo: "Pronto", classe: "bg-[#DCFCE7] text-[#1F7A4D]" },
   conferir: { rotulo: "Conferir", classe: "bg-[#FFF4E0] text-[#8A5300]" },
@@ -778,6 +945,78 @@ function StatusVideo({ item }: { item: Record<string, unknown> }) {
         {item.video_erro ? <span className="block text-xs">{String(item.video_erro)}</span> : null}
       </span>
     </p>
+  );
+}
+
+/** Ficha do item no app: dá para corrigir o que a IA leu e confirmar, sem ir ao painel (preços ficam no painel). */
+function FichaEditavel({ item, onSalvo }: { item: Record<string, unknown>; onSalvo: (confirmou: boolean) => void }) {
+  const fnSalvar = useServerFn(salvarItem);
+  const duvida = new Set((item.conferir as string[] | null) ?? []);
+  const [d, setD] = useState<Record<string, string>>(() => {
+    const o: Record<string, string> = {};
+    for (const [k] of CAMPOS_IA) o[k] = item[k] == null ? "" : String(item[k]);
+    o.quantidade = String(item.quantidade ?? 1);
+    return o;
+  });
+  const [salvando, setSalvando] = useState<false | "salvar" | "confirmar">(false);
+  const salvar = async (confirmar: boolean) => {
+    setSalvando(confirmar ? "confirmar" : "salvar");
+    try {
+      await fnSalvar({ data: { id: String(item.id), campos: d, confirmar } });
+      toast.success(confirmar ? "Item confirmado." : "Salvo.");
+      onSalvo(confirmar);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+  const opcoes: Record<string, [string, string][]> = {
+    estado: [["", "—"], ["funcionando", "Funcionando"], ["parado", "Parado"], ["sucata", "Sucata"]],
+    condicao: [["", "—"], ["usado", "Usado"], ["novo", "Novo"]],
+  };
+  return (
+    <div>
+      <p className="mb-2 font-semibold text-graphite">Ficha do item</p>
+      <div className="space-y-3 rounded-2xl border border-border bg-surface p-4">
+        {[...CAMPOS_IA, ["quantidade", "Quantidade"] as [string, string]].map(([k, rotulo]) => (
+          <label key={k} className={cn("block rounded-xl text-xs text-metal", duvida.has(k) && "bg-[#FFF4E0] p-2")}>
+            {rotulo}
+            {duvida.has(k) && <b className="ml-1 text-[#8A5300]">· conferir</b>}
+            {opcoes[k] ? (
+              <select
+                className="mt-1 h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-graphite"
+                value={d[k] ?? ""}
+                onChange={(e) => setD({ ...d, [k]: e.target.value })}
+              >
+                {opcoes[k]!.map(([v, r]) => (
+                  <option key={v} value={v}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            ) : k === "observacoes" ? (
+              <Textarea rows={3} className="mt-1 rounded-xl" value={d[k] ?? ""} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+            ) : (
+              <Input
+                className="mt-1 rounded-xl"
+                inputMode={k === "quantidade" || k === "ano" ? "numeric" : undefined}
+                value={d[k] ?? ""}
+                onChange={(e) => setD({ ...d, [k]: e.target.value })}
+              />
+            )}
+          </label>
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button type="button" variant="outline" className="flex-1 rounded-2xl" disabled={!!salvando} onClick={() => void salvar(false)}>
+            {salvando === "salvar" && <Loader2 className="h-4 w-4 animate-spin" />} Salvar
+          </Button>
+          <Button type="button" className="flex-1 rounded-2xl" disabled={!!salvando} onClick={() => void salvar(true)}>
+            {salvando === "confirmar" && <Loader2 className="h-4 w-4 animate-spin" />} Confirmar item
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -881,18 +1120,16 @@ function TelaItens({
                   A IA não conseguiu ler este item{it?.ia_erro ? ` (${String(it.ia_erro)})` : ""}. Confira no painel.
                 </p>
               )}
-              {campos.length > 0 && (
-                <div>
-                  <p className="mb-2 font-semibold text-graphite">O que a IA leu</p>
-                  <dl className="divide-y divide-border rounded-2xl border border-border bg-surface px-4">
-                    {campos.map(([k, rotulo]) => (
-                      <div key={k} className="flex gap-3 py-2.5 text-sm">
-                        <dt className="w-28 shrink-0 text-metal">{rotulo}</dt>
-                        <dd className="min-w-0 flex-1 break-words text-right font-semibold text-graphite">{String(it![k])}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
+              {it && (
+                <FichaEditavel
+                  key={String(it.id) + String(it.updated_at ?? "")}
+                  item={it}
+                  onSalvo={(confirmou) => {
+                    if (confirmou) setAberto((a) => (a ? { ...a, status: "pronto" } : a));
+                    void carregar();
+                    abrir(aberto);
+                  }}
+                />
               )}
               {it?.fala ? (
                 <div>
@@ -900,7 +1137,7 @@ function TelaItens({
                   <p className="rounded-2xl border border-border bg-surface p-3 text-sm text-metal">“{String(it.fala)}”</p>
                 </div>
               ) : null}
-              <p className="pt-2 text-center text-xs text-metal">Editar e precificar continua no painel.</p>
+              <p className="pt-2 text-center text-xs text-metal">Preços continuam no painel.</p>
             </>
           )}
         </div>

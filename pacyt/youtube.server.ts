@@ -235,25 +235,54 @@ export async function proximoDaFila(sb: SupabaseClient): Promise<string | null> 
   return (data as { id?: string } | null)?.id ?? null;
 }
 
-/** Torna o vídeo público (ativo) ou volta para privado. Só a administradora chama. */
+/** Título e descrição do vídeo a partir do que a Marina preencheu no item (sem preços). */
+function textosDoItem(it: Record<string, unknown>) {
+  const v = (k: string) => (typeof it[k] === "string" ? String(it[k]).replace(/[<>]/g, "").trim() : it[k] != null ? String(it[k]) : "");
+  const codigo = `INV-${String(it.numero).padStart(3, "0")}`;
+  const nome = v("titulo") || "Equipamento industrial";
+  const linhas = (
+    [
+      ["Fabricante", "fabricante"],
+      ["Modelo", "modelo"],
+      ["Ano", "ano"],
+      ["Capacidade", "capacidade"],
+      ["Potência", "potencia"],
+      ["Tensão", "tensao"],
+      ["Material", "material"],
+    ] as const
+  )
+    .filter(([, k]) => v(k))
+    .map(([r, k]) => `${r}: ${v(k)}`);
+  const partes = [nome, linhas.join("\n"), v("observacoes"), `Código: ${codigo}\nConecta Ativos · conectaativos.ind.br`].filter(Boolean);
+  return { title: nome.slice(0, 100), description: partes.join("\n\n").slice(0, 4900) };
+}
+
+/**
+ * Ativar: o vídeo recebe o nome e os dados do item e fica público.
+ * Desativar: volta para privado. Só a administradora chama.
+ */
 export async function mudarVisibilidade(sb: SupabaseClient, itemId: string, publico: boolean): Promise<void> {
-  const { data } = await sb.from("inventario_itens").select("video_youtube_id").eq("id", itemId).maybeSingle();
-  const videoId = (data as { video_youtube_id?: string | null } | null)?.video_youtube_id;
-  if (!videoId) throw new Error("Este item ainda não tem vídeo no YouTube.");
+  const { data } = await sb.from("inventario_itens").select("*").eq("id", itemId).maybeSingle();
+  const it = data as Record<string, unknown> | null;
+  const videoId = it?.video_youtube_id ? String(it.video_youtube_id) : null;
+  if (!it || !videoId) throw new Error("Este item ainda não tem vídeo no YouTube.");
   const token = await tokenDeAcesso(sb);
-  const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status", {
+  const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status", {
     method: "PUT",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ id: videoId, status: { privacyStatus: publico ? "public" : "private", selfDeclaredMadeForKids: false } }),
+    body: JSON.stringify({
+      id: videoId,
+      snippet: { ...textosDoItem(it), categoryId: "28" },
+      status: { privacyStatus: publico ? "public" : "private", selfDeclaredMadeForKids: false },
+    }),
   });
-  const j = (await r.json().catch(() => null)) as { status?: { privacyStatus?: string }; error?: { message?: string; code?: number } } | null;
+  const j = (await r.json().catch(() => null)) as { status?: { privacyStatus?: string }; error?: { message?: string } } | null;
   if (!r.ok) {
     if (r.status === 403 && /insufficient|scope/i.test(j?.error?.message ?? ""))
       throw new Error("Falta permissão: no painel › Inventários › YouTube, clique em \"Conectar de novo\".");
     throw new Error(`YouTube: ${j?.error?.message ?? r.status}`);
   }
-  const ficou = j?.status?.privacyStatus;
-  if (publico && ficou !== "public")
-    throw new Error("O YouTube manteve o vídeo privado. Isso acontece enquanto o Google não aprovar o projeto (auditoria da API).");
+  if (publico && j?.status?.privacyStatus !== "public")
+    throw new Error("O nome e os dados foram para o vídeo, mas o YouTube manteve privado. Isso acontece enquanto o Google não aprovar o projeto (auditoria da API).");
   await sb.from("inventario_itens").update({ video_publico: publico }).eq("id", itemId);
 }

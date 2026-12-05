@@ -139,6 +139,7 @@ function ItemPage() {
               <p className="mt-1 font-semibold text-graphite">
                 No YouTube · {it.video_publico ? "Ativo (público)" : "Privado — só você vê"}
               </p>
+              <p className="text-xs text-metal">Ao ativar, o vídeo recebe o nome e os dados deste item (salve antes de ativar).</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   className="rounded-2xl"
