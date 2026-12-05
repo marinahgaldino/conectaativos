@@ -134,7 +134,9 @@ export async function enviarVideoItem(sb: SupabaseClient, itemId: string): Promi
     if (!sessao) {
       const { data: inv } = await sb.from("inventarios").select("nome").eq("id", it.inventario_id).maybeSingle();
       const codigo = `INV-${String(it.numero).padStart(3, "0")}`;
-      const titulo = [it.titulo || "Equipamento industrial", codigo].join(" · ").slice(0, 100);
+      // O YouTube recusa título com "<" ou ">" (ex.: "<UNKNOWN>" quando a IA não leu nada).
+      const nome = (it.titulo ?? "").replace(/[<>]/g, "").trim();
+      const titulo = [/^(unknown)?$/i.test(nome) ? "Equipamento industrial" : nome, codigo].join(" · ").slice(0, 100);
       const abrir = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
         method: "POST",
         headers: {
@@ -146,7 +148,7 @@ export async function enviarVideoItem(sb: SupabaseClient, itemId: string): Promi
         body: JSON.stringify({
           snippet: {
             title: titulo,
-            description: `${codigo}${(inv as { nome?: string } | null)?.nome ? ` · ${(inv as { nome: string }).nome}` : ""}\nConecta Ativos · conectaativos.ind.br`,
+            description: `${codigo}${(inv as { nome?: string } | null)?.nome ? ` · ${(inv as { nome: string }).nome}` : ""}\nConecta Ativos · conectaativos.ind.br`.replace(/[<>]/g, ""),
             categoryId: "28",
           },
           // Sempre privado: só fica visível quando a Marina ativar (depois do ok do cliente).
