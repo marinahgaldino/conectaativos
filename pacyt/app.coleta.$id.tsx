@@ -68,11 +68,13 @@ function ColetaPage() {
   const envio = useEnvioInventario();
   const fnEmpresa = useServerFn(salvarDadosEmpresa);
   const fnArea = useServerFn(addArea);
-  // Primeira tela: dados da empresa (uma vez por abertura do inventário).
-  // Depois dela: lista dos itens já coletados; "+ Novo item" abre a coleta.
+  // Dados da empresa: só aparecem sozinhos na primeira vez em que o inventário é aberto neste
+  // celular e ainda sem empresa preenchida. Depois, só pelo ícone do prédio no topo.
+  // Começa sempre pela lista de itens; "+ Novo item" abre direto a coleta.
   const [etapa, setEtapa] = useState<"empresa" | "itens" | "coleta">(() => {
     try {
-      return sessionStorage.getItem(`conecta-empresa-vista-${id}`) ? "itens" : "empresa";
+      if (localStorage.getItem(`conecta-empresa-vista-${id}`) || sessionStorage.getItem(`conecta-empresa-vista-${id}`)) return "itens";
+      return lerCache(id)?.empresa?.trim() ? "itens" : "empresa";
     } catch {
       return "itens";
     }
@@ -311,7 +313,7 @@ function ColetaPage() {
         inicial={cache}
         onPular={() => {
           try {
-            sessionStorage.setItem(`conecta-empresa-vista-${id}`, "1");
+            localStorage.setItem(`conecta-empresa-vista-${id}`, "1");
           } catch {
             /* ignora */
           }
@@ -324,7 +326,7 @@ function ColetaPage() {
             setCache(lerCache(id));
           }
           try {
-            sessionStorage.setItem(`conecta-empresa-vista-${id}`, "1");
+            localStorage.setItem(`conecta-empresa-vista-${id}`, "1");
           } catch {
             /* ignora */
           }
