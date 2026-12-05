@@ -367,9 +367,9 @@ function AdminAnuncios() {
     const a = abaDoAnuncio(e);
     return (
       <li key={e.id} className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-soft">
-        <div className="relative aspect-[4/3] bg-muted">
+        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
           {e.capaUrl ? (
-            <img src={e.capaUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <img src={e.capaUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
           ) : (
             <div className="grid h-full w-full place-items-center text-metal">
               <ImageIcon className="h-8 w-8" strokeWidth={1.4} />
