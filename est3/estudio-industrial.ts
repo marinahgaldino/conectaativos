@@ -108,7 +108,8 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
   const altura = alturaBloco();
   // Sobe ou desce (antes só subia; nas linhas/máquinas o bloco já nasce no topo e não descia).
   const deslocamento = Math.min(0.5, Math.max(-0.5, f.textosDeslocamentoY ?? 0)) * H;
-  const topo = Math.max(limiteTopo, Math.min(base - altura, (maquinas ? limiteTopo + H * 0.06 : base - altura) + deslocamento));
+  // O texto nasce embaixo (logo acima da localização) também em máquinas e linhas: a foto fica clara em cima.
+  const topo = Math.max(limiteTopo, Math.min(base - altura, base - altura + deslocamento));
 
   ctx.fillStyle = p.fundoBase; ctx.fillRect(0, 0, W, H);
   const original = imagens.foto;
@@ -131,8 +132,10 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
     ctx.restore();
   }
   if (recorte) {
-    const photoTop = maquinas ? topo + altura + 32 : limiteTopo + 20;
-    const photoBottom = maquinas ? base - 20 : topo - 24;
+    // Equipamento recortado vai no espaço livre: acima do texto (padrão) ou abaixo, se o texto foi subido.
+    const textoEmCima = topo + altura / 2 < H / 2;
+    const photoTop = textoEmCima ? topo + altura + 32 : limiteTopo + 20;
+    const photoBottom = textoEmCima ? base - 20 : topo - 24;
     const areaH = Math.max(H * 0.3, photoBottom - photoTop);
     const scale = Math.min(W * 0.88 / recorte.naturalWidth, areaH / recorte.naturalHeight);
     const dw = recorte.naturalWidth * scale, dh = recorte.naturalHeight * scale;
