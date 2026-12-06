@@ -1,0 +1,21 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Diz se a pessoa logada é administradora.
+ *
+ * A checagem roda com o cliente autenticado (RLS ativo): a policy de
+ * `user_roles` só devolve as linhas do próprio usuário, então ninguém
+ * consegue inspecionar o papel de outra pessoa por aqui.
+ */
+export async function isAdminUser(
+  supabase: SupabaseClient<any, any, any>,
+  userId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
+  return Boolean(data);
+}
