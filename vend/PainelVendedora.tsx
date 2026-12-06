@@ -393,7 +393,7 @@ export function PainelVendedora({
                     <th className="px-4 py-3 font-normal">Equipamento</th>
                     <th className="px-4 py-3 font-normal">Data</th>
                     <th className="px-4 py-3 text-right font-normal">Valor da venda</th>
-                    {!semComissao && <th className="px-4 py-3 text-right font-normal">Sua comissão</th>}
+                    {!semComissao && <th className="px-4 py-3 text-right font-normal">{visaoVendedora ? "Sua comissão" : "Comissão dela"}</th>}
                     <th className="px-4 py-3 font-normal">Situação</th>
                   </tr>
                 </thead>

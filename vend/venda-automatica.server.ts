@@ -49,10 +49,22 @@ export async function criarVendaAConfirmar(
   else if (vc != null && cp != null) ganho = (vc * cp) / 100;
   if (ganho != null) ganho = Math.round(ganho * 100) / 100;
 
-  const trazidoPor =
+  let trazidoPor =
     ((dono.data?.[0] as { clientes?: { trazido_por?: string | null } | null } | undefined)?.clientes?.trazido_por ?? null) as
       | string
       | null;
+  // Anúncio "lote" do projeto sem cliente ligado: usa o cliente dos outros itens do mesmo projeto.
+  if (!dono.data?.length && colecaoId) {
+    const { data: itens } = await sb.from("colecao_equipments").select("equipment_id").eq("colecao_id", colecaoId).limit(200);
+    const ids = (itens ?? []).map((i) => i.equipment_id as string).filter((id) => id !== equipmentId);
+    if (ids.length) {
+      const { data: outros } = await sb.from("cliente_equipamentos").select("clientes(trazido_por)").in("equipment_id", ids).limit(50);
+      const achado = (outros ?? [])
+        .map((o) => (o as unknown as { clientes?: { trazido_por?: string | null } | null }).clientes?.trazido_por ?? null)
+        .find((t) => !!t);
+      if (achado) trazidoPor = achado;
+    }
+  }
   const { IMPOSTO_PCT } = await import("@/lib/prospeccao.functions");
   const p = partesVenda(ganho, vendedora, trazidoPor, IMPOSTO_PCT);
 
@@ -70,7 +82,10 @@ export async function criarVendaAConfirmar(
     comissao_captacao: p && p.capt > 0 ? p.capt : null,
     status: "a_confirmar",
     prospeccao_id: prospeccaoId,
-    observacoes: "Criada pela Negociação (arrastada para Vendido). Confira o valor real e confirme.",
+    observacoes:
+      valor == null
+        ? "Criada pela Negociação (arrastada para Vendido). O anúncio não tem preço: informe o valor e a comissão e confirme."
+        : "Criada pela Negociação (arrastada para Vendido). Confira o valor real e confirme.",
   });
   if (error) throw new Error(error.message);
   return { criada: true };
