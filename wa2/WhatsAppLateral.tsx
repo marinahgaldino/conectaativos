@@ -13,6 +13,7 @@ import { ArrowLeft, Check, CheckCheck, Clock, Loader2, Megaphone, MessageCircle,
 import { useServerFn } from "@tanstack/react-start";
 import { criarContato, nomesWhats, type QuemWhats } from "@/lib/base.functions";
 import { anuncioDoWhats } from "@/lib/whatsapp-anuncio.functions";
+import { midiaWhats } from "@/lib/whatsapp-midia.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -305,7 +306,11 @@ function Conversa({ telefone, nome, quem, nomePerfil, aoSalvar, rascunho, setRas
               <div className={cn("flex", m.direcao === "saida" ? "justify-end" : "justify-start")}>
                 <div className={cn("max-w-[85%] rounded-xl px-2.5 py-1.5 text-sm text-[#111B21] shadow-sm", m.direcao === "saida" ? "rounded-tr-none bg-[#D9FDD3]" : "rounded-tl-none bg-white")}>
                   <p className={cn("text-xs font-bold", m.direcao === "saida" ? "text-[#008069]" : "text-[#C2185B]")}>{m.direcao === "saida" ? `${NOME_EMPRESA} (você)` : nome}</p>
-                  <p className="whitespace-pre-wrap break-words">{m.texto}</p>
+                  {m.tipo && MIDIAS.has(m.tipo) && !m.id.startsWith("tmp-") ? (
+                    <Midia id={m.id} texto={m.texto} />
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words">{m.texto}</p>
+                  )}
                   <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-[#667781]">{hora(m.em)} <Status m={m} /></p>
                 </div>
               </div>
@@ -400,6 +405,30 @@ function AnuncioOrigem({ telefone, quem, setRascunho }: { telefone: string; quem
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+const MIDIAS = new Set(["image", "video", "audio", "document", "sticker"]);
+
+/** Foto, vídeo, áudio ou documento dentro da conversa (carrega quando aparece na tela). */
+function Midia({ id, texto }: { id: string; texto: string }) {
+  const fn = useServerFn(midiaWhats);
+  const { data, isLoading, isError } = useQuery({ queryKey: ["whats", "midia", id], queryFn: () => fn({ data: { id } }), staleTime: 50 * 60_000, retry: 1 });
+  if (isLoading) return <p className="flex items-center gap-1.5 py-1 text-xs text-[#667781]"><Loader2 className="size-3.5 animate-spin" /> carregando…</p>;
+  if (isError || !data) return <p className="whitespace-pre-wrap break-words">{texto}</p>;
+  return (
+    <div className="space-y-1">
+      {data.tipo === "image" || data.tipo === "sticker" ? (
+        <a href={data.url} target="_blank" rel="noreferrer"><img src={data.url} alt="" loading="lazy" className="max-h-72 w-full rounded-lg object-cover" /></a>
+      ) : data.tipo === "video" ? (
+        <video src={data.url} controls preload="metadata" playsInline className="max-h-72 w-full rounded-lg bg-black" />
+      ) : data.tipo === "audio" ? (
+        <audio src={data.url} controls preload="none" className="w-60 max-w-full" />
+      ) : (
+        <a href={data.url} target="_blank" rel="noreferrer" className="block rounded-lg bg-black/5 px-2 py-1.5 text-xs font-semibold text-[#027EB5]">{data.nome ?? "Abrir documento"}</a>
+      )}
+      {data.legenda && <p className="whitespace-pre-wrap break-words">{data.legenda}</p>}
     </div>
   );
 }
