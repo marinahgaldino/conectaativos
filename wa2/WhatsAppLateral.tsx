@@ -9,9 +9,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Check, CheckCheck, Clock, Loader2, MessageCircle, Plus, Search, Send, Settings, Smartphone, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, Clock, Loader2, Megaphone, MessageCircle, Plus, Search, Send, Settings, Smartphone, UserPlus, X } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { criarContato, nomesWhats, type QuemWhats } from "@/lib/base.functions";
+import { anuncioDoWhats } from "@/lib/whatsapp-anuncio.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -291,6 +292,7 @@ function Conversa({ telefone, nome, quem, nomePerfil, aoSalvar, rascunho, setRas
       ) : (
         <SalvarNaBase key={telefone} telefone={telefone} nomePerfil={nomePerfil} aoSalvar={aoSalvar} />
       )}
+      <AnuncioOrigem telefone={telefone} quem={quem} setRascunho={setRascunho} />
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto bg-[#EFEAE2] px-3 py-3 dark:bg-[#0B141A]">
         {isLoading && <p className="text-sm text-muted-foreground"><Loader2 className="mr-1 inline size-4 animate-spin" /> Carregando…</p>}
         {(msgs ?? []).map((m) => {
@@ -355,6 +357,49 @@ function NovaConversa({ aoAbrir }: { aoAbrir: () => void }) {
         onClick={() => { abrirNoAparelho(digitos, texto); setTelefone(""); setTexto(""); aoAbrir(); }}>
         <Send /> Abrir no WhatsApp
       </Button>
+    </div>
+  );
+}
+
+/** Conversa que veio de um anúncio turbinado (Instagram/Facebook): mostra o post e o anúncio do site. */
+function AnuncioOrigem({ telefone, quem, setRascunho }: { telefone: string; quem?: QuemWhats | undefined; setRascunho: (v: string) => void }) {
+  const fn = useServerFn(anuncioDoWhats);
+  const { data } = useQuery({ queryKey: ["whats", "anuncio", telefone], queryFn: () => fn({ data: { telefone } }), staleTime: 10 * 60_000 });
+  if (!data) return null;
+  // Nome conhecido (Base/Cliente com nome de verdade): a mensagem já sai com o nome. Senão, pergunta antes.
+  const nome = quem?.nome && !/^whatsapp\b/i.test(quem.nome) ? (quem.nome.trim().split(/\s+/)[0] ?? "") : "";
+  const textoLink = (link: string) =>
+    `${nome ? `${nome}, segue` : "Segue"} o link do anúncio:\n${link}\n\nNele contém todos os detalhes, mas caso tenha dúvidas, estou à disposição.`;
+  return (
+    <div className="border-b bg-white text-[#111B21]">
+      <p className="flex items-center gap-1.5 bg-[#FDF2F8] px-3 py-1 text-[11px] font-bold text-[#9D174D]">
+        <Megaphone className="size-3.5" /> Veio de um anúncio {data.rede === "anúncio" ? "turbinado" : `no ${data.rede}`}
+      </p>
+      <div className="flex gap-2.5 px-3 py-2">
+        {data.foto && <img src={data.foto} alt="" className="size-14 shrink-0 rounded-lg object-cover" />}
+        <div className="min-w-0 text-xs">
+          <p className="line-clamp-2 text-[13px] font-semibold">{data.titulo}</p>
+          {data.resumo && <p className="line-clamp-2 text-[#667781]">{data.resumo}</p>}
+          {data.postUrl && (
+            <a href={data.postUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#027EB5] hover:underline">
+              Ver o post ›
+            </a>
+          )}
+        </div>
+      </div>
+      {data.site && (
+        <div className="flex flex-wrap items-center gap-2 border-t px-3 py-1.5 text-xs">
+          <span className="min-w-0 flex-1 truncate"><b>No site:</b> {data.site.titulo}</span>
+          {!nome && (
+            <button type="button" className="rounded-full border px-2.5 py-1 font-semibold" onClick={() => setRascunho("Olá! Tudo bem? Com quem eu falo?")}>
+              Perguntar o nome
+            </button>
+          )}
+          <button type="button" className="rounded-full bg-[#25D366] px-2.5 py-1 font-semibold text-white" onClick={() => setRascunho(textoLink(data.site!.link))}>
+            Enviar link
+          </button>
+        </div>
+      )}
     </div>
   );
 }
