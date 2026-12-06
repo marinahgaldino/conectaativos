@@ -1,0 +1,151 @@
+import { useRef, useState } from "react";
+import { Link2, Trash2, Video } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { isValidVideoLink } from "@/lib/video-embed";
+import { cn } from "@/lib/utils";
+
+export interface UploadedVideo {
+  id: string;
+  name: string;
+  /** URL local (object URL) usada apenas na pré-visualização. */
+  url: string;
+  file: File;
+}
+
+export const MAX_VIDEOS = 3;
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export function VideoUploader({
+  videos,
+  onChange,
+  link,
+  onLinkChange,
+}: {
+  videos: UploadedVideo[];
+  onChange: (videos: UploadedVideo[]) => void;
+  link: string;
+  onLinkChange: (link: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  function addFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const restantes = MAX_VIDEOS - videos.length;
+    if (restantes <= 0) {
+      setErro(`Máximo de ${MAX_VIDEOS} vídeos por anúncio.`);
+      return;
+    }
+    const candidatos = Array.from(files).filter((file) => file.type.startsWith("video/"));
+    const grandes = candidatos.filter((file) => file.size > MAX_VIDEO_BYTES);
+    const aceitos = candidatos.filter((file) => file.size <= MAX_VIDEO_BYTES).slice(0, restantes);
+
+    setErro(grandes.length > 0 ? "Cada vídeo pode ter no máximo 50 MB." : null);
+    if (aceitos.length === 0) return;
+
+    onChange([
+      ...videos,
+      ...aceitos.map((file) => ({
+        id: `${file.name}-${file.size}-${crypto.randomUUID()}`,
+        name: file.name,
+        url: URL.createObjectURL(file),
+        file,
+      })),
+    ]);
+  }
+
+  const linkInvalido = link.trim().length > 0 && !isValidVideoLink(link);
+
+  return (
+    <div className="min-w-0 space-y-4">
+      <div
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          addFiles(event.dataTransfer.files);
+        }}
+        className={cn(
+          "grid min-w-0 place-items-center rounded-3xl border-2 border-dashed p-6 text-center transition-colors duration-200",
+          dragging ? "border-primary bg-primary-soft" : "border-border bg-background",
+        )}
+      >
+        <Video className="h-6 w-6 shrink-0 text-primary" />
+        <p className="mt-2 text-sm font-medium text-graphite">Arraste um vídeo ou selecione do dispositivo</p>
+        <p className="mt-0.5 text-xs text-metal">
+          MP4, MOV ou WebM — até 50 MB cada, no máximo {MAX_VIDEOS} vídeos.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-3 h-10 rounded-2xl"
+          onClick={() => inputRef.current?.click()}
+        >
+          Selecionar vídeo
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="video/*"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            addFiles(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </div>
+
+      {erro && <p className="text-xs font-medium text-destructive">{erro}</p>}
+
+      {videos.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]">
+          {videos.map((video) => (
+            <li key={video.id} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-background">
+              <video src={video.url} controls playsInline className="aspect-video w-full bg-graphite object-contain" />
+              <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
+                <span className="truncate text-xs text-metal">{video.name}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remover vídeo"
+                  className="h-8 w-8 shrink-0 rounded-full text-destructive"
+                  onClick={() => onChange(videos.filter((v) => v.id !== video.id))}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="min-w-0">
+        <Label className="mb-1.5 block text-xs font-medium text-metal">Link do YouTube ou Vimeo (opcional)</Label>
+        <div className="relative min-w-0">
+          <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 shrink-0 -translate-y-1/2 text-metal" />
+          <Input
+            className="h-11 rounded-2xl pl-10"
+            placeholder="https://youtu.be/..."
+            value={link}
+            onChange={(event) => onLinkChange(event.target.value)}
+          />
+        </div>
+        {linkInvalido && (
+          <p className="mt-1 text-xs font-medium text-destructive">
+            Use um link do YouTube ou Vimeo (ex.: https://youtu.be/abc123).
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
