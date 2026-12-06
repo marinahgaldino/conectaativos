@@ -232,7 +232,7 @@ export function PainelVendedora({
             <h1 className="text-2xl font-semibold text-graphite">{visaoVendedora ? `${saudacao()}, ${nome}` : `Painel da ${nome}`}</h1>
             <p className="text-sm text-metal">
               {visaoVendedora && <span className="first-letter:uppercase">{hojeExtenso()} · </span>}
-              {anuncios.length} {anuncios.length === 1 ? "anúncio" : "anúncios"} para {visaoVendedora ? "você" : "ela"} vender
+              {anuncios.length} {anuncios.length === 1 ? "anúncio" : "anúncios"} em carteira
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-3">
@@ -395,7 +395,7 @@ export function PainelVendedora({
 
         <section id="minhas-vendas" className="scroll-mt-20 space-y-3">
           <div className="flex items-center gap-3">
-            <Titulo>{visaoVendedora ? "Minhas vendas e comissões" : "Vendas e comissões dela"}</Titulo>
+            <Titulo>Vendas e comissões</Titulo>
             <BotaoRecolher
               recolhido={recolhidos.esta("vendas")}
               onClick={() => recolhidos.alternar("vendas")}
@@ -406,7 +406,7 @@ export function PainelVendedora({
           {!recolhidos.esta("vendas") && (
           <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
             {vendas.length === 0 ? (
-              <p className="p-5 text-sm text-metal">Você ainda não tem vendas fechadas.</p>
+              <p className="p-5 text-sm text-metal">Nenhuma venda fechada ainda.</p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-metal">
@@ -414,7 +414,7 @@ export function PainelVendedora({
                     <th className="px-4 py-3 font-normal">Equipamento</th>
                     <th className="px-4 py-3 font-normal">Data</th>
                     <th className="px-4 py-3 text-right font-normal">Valor da venda</th>
-                    {!semComissao && <th className="px-4 py-3 text-right font-normal">{visaoVendedora ? "Sua comissão" : "Comissão dela"}</th>}
+                    {!semComissao && <th className="px-4 py-3 text-right font-normal">Comissão</th>}
                     <th className="px-4 py-3 font-normal">Situação</th>
                   </tr>
                 </thead>

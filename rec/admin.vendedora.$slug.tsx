@@ -179,7 +179,7 @@ function PaginaVendedora() {
         recebido: v.recebido,
         detalhe:
           v.tipo === "captacao"
-            ? `Captação 7% · cliente que ${isAdmin ? "ela" : "você"} trouxe, vendido ${v.outra === "fabia" ? "pela Fabia" : v.outra === "gabi" ? "pela Gabi" : "pela Marina"}`
+            ? `Captação 7% · cliente captado, vendido ${v.outra === "fabia" ? "pela Fabia" : v.outra === "gabi" ? "pela Gabi" : "pela Marina"}`
             : null,
       }))}
       orientacoes={painel.orientacoes}

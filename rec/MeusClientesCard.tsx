@@ -8,7 +8,7 @@ import { PCT_TROUXE_E_VENDEU } from "@/lib/comissao-regra";
 import { getInicioVendedora } from "@/lib/vendedoras.functions";
 
 /** Início da vendedora: clientes que ela trouxe para a Conecta. */
-export function MeusClientesCard({ slug, admin = false, recolher }: { slug: "fabia" | "gabi"; admin?: boolean; recolher?: string | undefined }) {
+export function MeusClientesCard({ slug, recolher }: { slug: "fabia" | "gabi"; admin?: boolean; recolher?: string | undefined }) {
   const [recolhido, alternarRecolhido] = useRecolhido(recolher);
   const fn = useServerFn(getInicioVendedora);
   const { data, isLoading } = useQuery({ queryKey: ["inicio-vendedora", slug], queryFn: () => fn({ data: { slug } }) });
@@ -17,7 +17,7 @@ export function MeusClientesCard({ slug, admin = false, recolher }: { slug: "fab
     <section className="rounded-3xl border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-graphite">
-          <Users className="h-5 w-5 text-metal" /> {admin ? "Clientes que ela trouxe" : "Clientes que você trouxe"}
+          <Users className="h-5 w-5 text-metal" /> Clientes captados
         </h2>
         {recolher && <BotaoRecolher recolhido={recolhido} onClick={alternarRecolhido} nome="clientes" />}
       </div>
@@ -26,7 +26,7 @@ export function MeusClientesCard({ slug, admin = false, recolher }: { slug: "fab
         <Loader2 className="mt-4 h-5 w-5 animate-spin text-metal" />
       ) : trazidos.length === 0 ? (
         <p className="mt-3 text-sm text-metal">
-          Nenhum ainda. Cliente que {admin ? "ela trouxer" : "você trouxer"} e vender: {PCT_TROUXE_E_VENDEU}% de comissão.
+          Nenhum cliente captado ainda. Cliente captado e vendido: {PCT_TROUXE_E_VENDEU}% de comissão.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-border">
@@ -50,7 +50,7 @@ export function MeusClientesCard({ slug, admin = false, recolher }: { slug: "fab
         search={{ carteira: slug } as never}
         className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
       >
-        {admin ? "Ver a carteira dela →" : "Ver minha carteira →"}
+        Ver carteira →
       </Link>
       </>)}
     </section>
