@@ -53,7 +53,7 @@ function etapaDe(r: { etapa: string | null; contatado: boolean | null }): Etapa 
 async function linhaComAcesso(q: { sb: SupabaseClient; admin: boolean; eu: DonoNegociacao }, id: string) {
   const { data: p, error } = await q.sb
     .from("prospeccao")
-    .select("id, equipment_id, empresa, contatado, etapa")
+    .select("id, equipment_id, empresa, contatado, contatado_em, etapa")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -65,7 +65,10 @@ async function linhaComAcesso(q: { sb: SupabaseClient; admin: boolean; eu: DonoN
     .maybeSingle();
   const dono = ((pa as { vendedora?: string | null } | null)?.vendedora ?? "marina") as DonoNegociacao;
   if (!q.admin && dono !== q.eu) throw new Error("Acesso negado");
-  return { linha: p as { id: string; equipment_id: string; empresa: string; contatado: boolean | null; etapa: string | null }, dono };
+  return {
+    linha: p as { id: string; equipment_id: string; empresa: string; contatado: boolean | null; contatado_em: string | null; etapa: string | null },
+    dono,
+  };
 }
 
 export const listNegociacoes = createServerFn({ method: "GET" })
@@ -133,10 +136,11 @@ export const moverNegociacao = createServerFn({ method: "POST" })
     const { linha } = await linhaComAcesso(q, data.id);
     const agora = new Date().toISOString();
     const valores: Record<string, unknown> = { etapa: data.etapa, etapa_em: agora, updated_at: agora };
+    // Nunca apaga nem troca a data de contato que já existe.
     if (data.etapa === "a_contatar") valores.contatado = false;
     else if (!linha.contatado) {
       valores.contatado = true;
-      valores.contatado_em = agora;
+      if (!linha.contatado_em) valores.contatado_em = agora;
     }
     const { error } = await q.sb.from("prospeccao").update(valores).eq("id", data.id);
     if (error) throw new Error(error.message);
