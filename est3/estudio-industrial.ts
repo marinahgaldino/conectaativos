@@ -130,11 +130,12 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
   }
 
   ctx.save(); ctx.globalAlpha = f.faixa.intensidade / 100;
-  // A faixa escura vai do texto até o fim da foto (antes, em máquinas e linhas, clareava de novo embaixo do texto).
-  const inicioFaixa = Math.max(0, topo - 60);
-  const fimEntrada = inicioFaixa + 0.2 * ((maquinas ? topo + altura + 80 : H) - inicioFaixa);
+  // Faixa escura: da metade da foto até o fim, na intensidade escolhida (entra aos poucos um pouco antes).
+  // Se o texto estiver acima da metade, começa acima dele para o título não ficar sobre a foto clara.
+  const inicioFaixa = Math.max(0, Math.min(topo - 60, H * 0.38));
+  const cheia = Math.max(inicioFaixa + 1, Math.min(H * 0.5, topo));
   const faixa = ctx.createLinearGradient(0, inicioFaixa, 0, H);
-  faixa.addColorStop(0, p.transparente); faixa.addColorStop(Math.min(0.99, (fimEntrada - inicioFaixa) / Math.max(1, H - inicioFaixa)), p.escuro); faixa.addColorStop(1, p.escuro);
+  faixa.addColorStop(0, p.transparente); faixa.addColorStop(Math.min(0.99, (cheia - inicioFaixa) / Math.max(1, H - inicioFaixa)), p.escuro); faixa.addColorStop(1, p.escuro);
   ctx.fillStyle = faixa; ctx.fillRect(0, inicioFaixa, W, H - inicioFaixa);
   const cabecalho = ctx.createLinearGradient(0, 0, 0, limiteTopo);
   cabecalho.addColorStop(0, p.escuro); cabecalho.addColorStop(1, p.transparente);
