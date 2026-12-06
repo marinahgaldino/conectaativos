@@ -8,6 +8,8 @@ import { toast } from "sonner";
 
 import { PainelVendedora, type AnuncioVendedora } from "@/components/admin/PainelVendedora";
 import { CartaoGmail } from "@/components/admin/CartaoGmail";
+import { TarefasCard } from "@/components/admin/TarefasCard";
+import { MeusClientesCard } from "@/components/admin/MeusClientesCard";
 import { equipmentLink } from "@/lib/equipment-link";
 import { getMyAccess, listAdminAnuncios } from "@/lib/equipments.functions";
 import { IMPOSTO_PCT } from "@/lib/prospeccao.functions";
@@ -152,9 +154,17 @@ function PaginaVendedora() {
 
   return (
     <>
-    <div className={soEmail ? "mb-4" : "mb-4 max-md:hidden"}>
-      <CartaoGmail dono={slug} />
-    </div>
+    {soEmail && (
+      <div className="mb-4 md:hidden">
+        <CartaoGmail dono={slug} />
+      </div>
+    )}
+    {/* Celular da vendedora: tarefas em cima do pipeline (no computador ficam no Início, abaixo dos números). */}
+    {!soEmail && !isAdmin && (
+      <div className="mb-4 md:hidden">
+        <TarefasCard key={slug} dono={slug as "fabia" | "gabi"} />
+      </div>
+    )}
     <div className={soEmail ? "max-md:hidden" : undefined}>
     <PainelVendedora
       nome={painel.vendedora.nome}
@@ -167,11 +177,26 @@ function PaginaVendedora() {
         valor: v.valor_venda,
         ganho: v.comissao_vendedora,
         recebido: v.recebido,
+        detalhe:
+          v.tipo === "captacao"
+            ? `Captação 7% · cliente que ${isAdmin ? "ela" : "você"} trouxe, vendido ${v.outra === "fabia" ? "pela Fabia" : v.outra === "gabi" ? "pela Gabi" : "pela Marina"}`
+            : null,
       }))}
       orientacoes={painel.orientacoes}
       podeEditarOrientacoes={isAdmin}
       semComissao={false}
       visaoVendedora={!isAdmin}
+      meio={
+        <>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <TarefasCard key={slug} dono={slug as "fabia" | "gabi"} />
+            <MeusClientesCard slug={slug as "fabia" | "gabi"} admin={isAdmin} />
+          </div>
+          <div id="meu-email" className="scroll-mt-20">
+            <CartaoGmail dono={slug} />
+          </div>
+        </>
+      }
       onSalvarCor={!isAdmin ? undefined : async (cor) => {
         try {
           await fnCor({ data: { slug, cor } });
@@ -194,9 +219,11 @@ function PaginaVendedora() {
           throw e;
         }
       }}
-      onProspeccao={!isAdmin ? undefined : (id) => void navigate({ to: "/admin/prospeccao", search: { anuncio: id, de: slug as "fabia" | "gabi" } })}
-      onProspeccaoProjeto={!isAdmin ? undefined : (id) =>
-        void navigate({ to: "/admin/prospeccao", search: { projeto: id, de: slug as "fabia" | "gabi" } })
+      onProspeccao={(id) =>
+        void navigate({ to: "/admin/prospeccao", search: isAdmin ? { anuncio: id, de: slug as "fabia" | "gabi" } : { anuncio: id } })
+      }
+      onProspeccaoProjeto={(id) =>
+        void navigate({ to: "/admin/prospeccao", search: isAdmin ? { projeto: id, de: slug as "fabia" | "gabi" } : { projeto: id } })
       }
       projetosUnicos={unicos.map((u) => u.id)}
       onEditarItem={!isAdmin ? undefined : async (equipmentId, valores) => {

@@ -30,6 +30,7 @@ import {
   saveProspectHighlight,
   listGanhoVendedora,
   saveProspectRepasse,
+  contextoProspeccao,
   IMPOSTO_PCT,
   type Prospect,
   type ProspectInput,
@@ -397,19 +398,28 @@ function AdminProspeccao() {
   const listarAnuncios = useServerFn(listAdminAnuncios);
   const salvar = useServerFn(saveProspect);
   const excluir = useServerFn(deleteProspect);
+  // Administradora vê tudo; cada vendedora abre só a Prospecção dos anúncios dela.
+  const fnCtx = useServerFn(contextoProspeccao);
+  const { data: ctx } = useQuery({ queryKey: ["prospeccao-ctx"], queryFn: () => fnCtx() });
+  const admin = ctx?.admin === true;
+  const vendedoraCtx = ctx && !ctx.admin ? ctx : null;
   const { data: prospects = [], isLoading } = useQuery({
     queryKey: CHAVE,
     queryFn: () => listar(),
+    enabled: !!ctx,
   });
-  const { data: anuncios = [] } = useQuery({
+  const { data: anunciosAdmin = [] } = useQuery({
     queryKey: ["admin-anuncios"],
     queryFn: () => listarAnuncios(),
+    enabled: admin,
   });
+  const anuncios = (vendedoraCtx ? vendedoraCtx.anuncios : anunciosAdmin) as unknown as typeof anunciosAdmin;
   const listarDestaques = useServerFn(listProspectHighlights);
   const salvarDestaque = useServerFn(saveProspectHighlight);
   const { data: destaques = {} } = useQuery({
     queryKey: ["admin-prospeccao-destaques"],
     queryFn: () => listarDestaques(),
+    enabled: !!ctx,
   });
   const busca = Route.useSearch();
   // Valor do seletor: id do anúncio, ou "p:<id do projeto>" para a Prospecção única do projeto.
@@ -419,10 +429,12 @@ function AdminProspeccao() {
   const projetoSel = selecao.startsWith("p:") ? selecao.slice(2) : "";
   const anuncio = projetoSel ? "" : selecao;
   const fnUnicos = useServerFn(listProjetosProspeccaoUnica);
-  const { data: unicos = [] } = useQuery({
+  const { data: unicosAdmin = [] } = useQuery({
     queryKey: ["prospeccao-unica"],
     queryFn: () => fnUnicos(),
+    enabled: admin,
   });
+  const unicos = vendedoraCtx ? vendedoraCtx.unicos : unicosAdmin;
   const [anuncioNovo, setAnuncioNovo] = useState<string>("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [novo, setNovo] = useState<ProspectInput>(VAZIO);
@@ -430,7 +442,7 @@ function AdminProspeccao() {
   const [aberto, setAberto] = useState<string | null>(null);
   const [canalEscolhido, setCanalEscolhido] = useState<Record<string, Canal>>({});
   const [quem, setQuem] = useState<Remetente>(busca.de ?? "marina");
-  useEffect(() => setQuem(busca.de ?? lerRemetente()), [busca.de]);
+  useEffect(() => setQuem(vendedoraCtx ? vendedoraCtx.eu : (busca.de ?? lerRemetente())), [busca.de, vendedoraCtx]);
   const [trocarQuem, setTrocarQuem] = useState(false);
   const [ajustesAbertos, setAjustesAbertos] = useState(false);
   const [novoAberto, setNovoAberto] = useState(false);
@@ -438,8 +450,9 @@ function AdminProspeccao() {
   const { data: vendedorasLista = [] } = useQuery({
     queryKey: ["vendedoras"],
     queryFn: () => fnVendedoras(),
+    enabled: admin,
   });
-  const corQuem = vendedorasLista.find((v) => v.slug === quem)?.cor;
+  const corQuem = vendedoraCtx ? (vendedoraCtx.cor ?? undefined) : vendedorasLista.find((v) => v.slug === quem)?.cor;
   const escolherQuem = (q: Remetente) => {
     setQuem(q);
     try {
@@ -454,10 +467,12 @@ function AdminProspeccao() {
     [anuncios],
   );
   const listarProjetos = useServerFn(listAdminColecoes);
-  const { data: projetos = [] } = useQuery({
+  const { data: projetosAdmin = [] } = useQuery({
     queryKey: ["admin-colecoes"],
     queryFn: () => listarProjetos(),
+    enabled: admin,
   });
+  const projetos = (vendedoraCtx ? vendedoraCtx.projetos : projetosAdmin) as unknown as typeof projetosAdmin;
   // Anúncio fora do ar que faz parte de um projeto no site: o link da mensagem vai para a página do projeto.
   const links = useMemo(() => {
     const projetoDe = new Map<string, string>();
@@ -632,9 +647,11 @@ function AdminProspeccao() {
       <div>
         <h1 className="text-xl font-bold text-foreground sm:text-2xl">Prospecção</h1>
         <p className="text-sm text-muted-foreground">
-          Empresas e contatos para oferecer cada anúncio. Só você vê.
+          {vendedoraCtx
+            ? "Empresas e contatos para oferecer os seus anúncios. As mensagens saem com o seu nome."
+            : "Empresas e contatos para oferecer cada anúncio. Só você vê."}
         </p>
-        {busca.de && !trocarQuem ? (
+        {vendedoraCtx ? null : busca.de && !trocarQuem ? (
           <div className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-sm">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: corQuem ?? "#94A3B8" }} />
             <span>
@@ -710,7 +727,7 @@ function AdminProspeccao() {
         </p>
       </div>
 
-      {(anuncio || projetoAtual) && (
+      {admin && (anuncio || projetoAtual) && (
         <div className="rounded-2xl border border-border bg-surface">
           <button
             type="button"
@@ -834,7 +851,7 @@ function AdminProspeccao() {
       </div>
       )}
 
-      {isLoading ? (
+      {isLoading || !ctx ? (
         <p className="flex items-center gap-2 text-sm text-metal">
           <Loader2 className="h-4 w-4 animate-spin" /> Carregando...
         </p>
@@ -947,14 +964,16 @@ function AdminProspeccao() {
                     className={cn("h-4 w-4 transition-transform", aberto === p.id && "rotate-180")}
                   />
                 </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`Remover ${p.empresa}`}
-                  onClick={() => void remover(p)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                {admin && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remover ${p.empresa}`}
+                    onClick={() => void remover(p)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
               {aberto === p.id && (
                 <Mensagens
@@ -1079,7 +1098,9 @@ function GanhoVendedora({ equipmentId }: { equipmentId: string }) {
     queryKey: chave,
     queryFn: () => listar({ data: { equipmentId } }),
   });
+  // Percentual que vale (regra 38/45% ou o ajuste manual, sempre dentro do teto de 45%).
   const repasse = data?.repassePct ?? null;
+  const manual = data?.manual ?? null;
   const fator = repasse == null ? null : (1 - IMPOSTO_PCT / 100) * (repasse / 100);
   const comComissao = (data?.itens ?? []).filter((i) => i.comissao != null);
   const total = fator == null ? 0 : comComissao.reduce((s, i) => s + (i.comissao ?? 0) * fator, 0);
@@ -1095,7 +1116,7 @@ function GanhoVendedora({ equipmentId }: { equipmentId: string }) {
   async function gravar(texto: string) {
     const t = texto.trim().replace("%", "").replace(",", ".");
     const v = t ? Number(t) : null;
-    if (v === repasse) return;
+    if (v === manual) return;
     try {
       await salvar({ data: { equipmentId, repassePct: v } });
       await qc.invalidateQueries({ queryKey: chave });
@@ -1125,16 +1146,30 @@ function GanhoVendedora({ equipmentId }: { equipmentId: string }) {
             <span className="block text-xs text-metal">
               Comissão de cada venda, menos {IMPOSTO_PCT}% de imposto, vezes o repasse.
             </span>
+            <span className="mt-0.5 block text-xs text-metal">
+              Regra: 38% se só vendeu · 45% se trouxe o cliente e vendeu · 7% para quem trouxe, se outra vendeu (teto 45%).
+              {data && (
+                <>
+                  {" "}Aqui vale <b className="text-graphite">{repasse}%</b>
+                  {data.trazidoPor
+                    ? data.trazidoPor === data.vendedora
+                      ? " (ela trouxe o cliente)"
+                      : ` (cliente trazido por ${data.trazidoPor === "fabia" ? "Fabia" : "Gabi"}: ${data.captacaoPct}% para ela)`
+                    : ""}
+                  {manual != null ? " · ajuste manual" : ""}.
+                </>
+              )}
+            </span>
           </span>
         </button>
         <label className="flex items-center gap-2 text-sm text-metal">
-          Repasse
+          Ajuste
           <Input
-            key={`${equipmentId}-${repasse ?? ""}`}
+            key={`${equipmentId}-${manual ?? ""}`}
             className="h-9 w-20 text-right"
             inputMode="decimal"
-            placeholder="50"
-            defaultValue={repasse ?? ""}
+            placeholder={repasse != null ? String(repasse) : "38"}
+            defaultValue={manual ?? ""}
             onBlur={(e) => void gravar(e.target.value)}
           />
           %
