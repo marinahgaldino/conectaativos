@@ -613,7 +613,7 @@ export function EstudioNovo() {
   }, []);
 
   // Industrial: o texto também desce (até a metade); no modelo Atual ele já nasce embaixo.
-  const limiteTextos = industrial ? 0.5 : 0;
+  const limiteTextos = 0; // o texto já nasce embaixo nos dois modelos: dali só sobe
   const ajustarTextos = (passo: number) =>
     atualizar({ textosDeslocamentoY: textosDeslocamentoValido((f.textosDeslocamentoY ?? 0) + passo, limiteTextos) });
 
