@@ -1191,7 +1191,7 @@ export function EstudioNovo() {
                   </Button>
                 )}
               </div>
-              {!industrial && (palavrasPorLinha[i]?.length ?? 0) > 0 && (
+              {(palavrasPorLinha[i]?.length ?? 0) > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {(palavrasPorLinha[i] ?? []).map((p, pi) => {
                     const azulAtivo = f.titulo.azuis.includes(`${i}:${pi}`);
@@ -1233,7 +1233,7 @@ export function EstudioNovo() {
               />
             </div>
           )}
-          {!industrial && <p className="text-xs text-muted-foreground">Toque numa palavra para pintá-la de azul.</p>}
+          <p className="text-xs text-muted-foreground">Toque numa palavra para pintá-la de azul.</p>
           <AjusteFino rotulo="Tamanho do título" valor={f.titulo.tamanho} min={36} max={90} onChange={(v) => atualizar({ titulo: { ...f.titulo, tamanho: v } })} />
           <div className="flex items-center justify-between">
             <Rotulo>{industrial ? "Linha divisória azul" : "Linha divisória branca"}</Rotulo>

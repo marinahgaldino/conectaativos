@@ -34,6 +34,19 @@ export interface PaletaIndustrial {
   sombra: string;
 }
 
+/** Igual a quebrar(), mas guarda quais palavras do título vão em azul. */
+function quebrarPalavras(ctx: CanvasRenderingContext2D, palavras: { t: string; azul: boolean }[], largura: number) {
+  const linhas: { t: string; azul: boolean }[][] = [];
+  let atual: { t: string; azul: boolean }[] = [];
+  for (const palavra of palavras) {
+    const nova = [...atual, palavra];
+    if (atual.length && ctx.measureText(nova.map((w) => w.t).join(" ")).width > largura) { linhas.push(atual); atual = [palavra]; }
+    else atual = nova;
+  }
+  if (atual.length) linhas.push(atual);
+  return linhas;
+}
+
 function quebrar(ctx: CanvasRenderingContext2D, texto: string, largura: number): string[] {
   const linhas: string[] = [];
   let atual = "";
@@ -147,10 +160,22 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
   if (estado.cantoneiras !== false) desenharCantoneiras(ctx, W, H, p.cantoneira);
   let y = topo;
   ctx.font = `800 ${tituloSize}px Montserrat, sans-serif`;
-  for (const [linhas, cor] of [[tituloLinhas, p.texto], [marcaLinhas, p.azul]] as const) {
-    ctx.fillStyle = cor;
-    for (const linha of linhas) { ctx.fillText(linha, margem, y + tituloSize); y += tituloSize * 1.15; }
+  // Título: palavras escolhidas no editor (toque na palavra) saem em azul, como no modelo Atual.
+  const azuis = new Set(f.titulo.azuis ?? []);
+  const palavrasTitulo = f.titulo.visivel === false ? [] : f.titulo.linhas.map((l, i) =>
+    l.toUpperCase().split(/\s+/).filter(Boolean).map((t, pi) => ({ t, azul: azuis.has(`${i}:${pi}`) })),
+  ).filter((ws) => ws.length);
+  for (const linha of palavrasTitulo.flatMap((ws) => quebrarPalavras(ctx, ws, maxW))) {
+    let x = margem;
+    for (const w of linha) {
+      ctx.fillStyle = w.azul ? p.azul : p.texto;
+      ctx.fillText(w.t, x, y + tituloSize);
+      x += ctx.measureText(`${w.t} `).width;
+    }
+    y += tituloSize * 1.15;
   }
+  ctx.fillStyle = p.azul;
+  for (const linha of marcaLinhas) { ctx.fillText(linha, margem, y + tituloSize); y += tituloSize * 1.15; }
   if (f.titulo.divisor) { ctx.fillStyle = p.azul; ctx.fillRect(margem, y + 12, maquinas ? 130 : maxW, 2); }
   y += f.titulo.divisor ? 32 : 16;
   ctx.font = `600 ${dadoSize}px Montserrat, sans-serif`; ctx.fillStyle = p.metal;
