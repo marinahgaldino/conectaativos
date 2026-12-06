@@ -184,9 +184,24 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
   ctx.font = `600 ${dadoSize}px Montserrat, sans-serif`; ctx.fillStyle = p.metal;
   for (const dado of dados) { ctx.fillText(dado, margem, y + dadoSize); y += dadoSize * 1.65; }
   if (local) {
-    ctx.fillStyle = p.azulComplementar; ctx.fillRect(margem, H - margem - localSize - 14, maxW, 2);
-    ctx.fillStyle = p.texto; ctx.font = `500 ${localSize}px Montserrat, sans-serif`;
-    ctx.fillText(`LOCALIZAÇÃO: ${local}`, margem, H - margem, maxW);
+    // Localização no mesmo estilo dos dados técnicos: rótulo em azul e cidade no cinza dos dados.
+    let rotulo = (f.local.rotulo || "Localização:").trim();
+    if (rotulo === rotulo.toUpperCase()) rotulo = rotulo.charAt(0) + rotulo.slice(1).toLowerCase();
+    let tam = Math.max(dadoSize, Math.min(localSize, 30));
+    const medir = () => {
+      ctx.font = `700 ${tam}px Montserrat, sans-serif`;
+      const wr = ctx.measureText(`${rotulo} `).width;
+      ctx.font = `600 ${tam}px Montserrat, sans-serif`;
+      return { wr, total: wr + ctx.measureText(local).width };
+    };
+    let m = medir();
+    if (m.total > maxW) { tam *= maxW / m.total; m = medir(); }
+    ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = p.azulComplementar;
+    ctx.fillRect(margem, H - margem - tam - 18, maxW, 1.5); ctx.restore();
+    ctx.font = `700 ${tam}px Montserrat, sans-serif`; ctx.fillStyle = p.azul;
+    ctx.fillText(rotulo, margem, H - margem);
+    ctx.font = `600 ${tam}px Montserrat, sans-serif`; ctx.fillStyle = p.metal;
+    ctx.fillText(local, margem + m.wr, H - margem);
   }
   ctx.restore();
   return { blocoTopo: topo / H };
