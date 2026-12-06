@@ -1156,7 +1156,8 @@ export function EstudioNovo() {
           <ControleSlider rotulo="Saturação" valor={f.foto.saturacao} min={0} max={200} onChange={(v) => atualizar({ foto: { ...f.foto, saturacao: v } })} sufixo="%" />
           <div className="space-y-1.5 border-t border-border pt-3">
             <ControleSlider rotulo="Faixa escura — intensidade" valor={f.faixa.intensidade} min={0} max={100} onChange={(v) => atualizar({ faixa: { ...f.faixa, intensidade: v } })} sufixo="%" />
-            <ControleSlider rotulo="Faixa escura — altura" valor={Math.round(f.faixa.altura * 100)} min={20} max={90} onChange={(v) => atualizar({ faixa: { ...f.faixa, altura: v / 100 } })} sufixo="%" />
+            {/* No Industrial a faixa acompanha o texto sozinha; a altura só vale no modelo Atual. */}
+            {!industrial && <ControleSlider rotulo="Faixa escura — altura" valor={Math.round(f.faixa.altura * 100)} min={20} max={90} onChange={(v) => atualizar({ faixa: { ...f.faixa, altura: v / 100 } })} sufixo="%" />}
           </div>
           </>
         );
