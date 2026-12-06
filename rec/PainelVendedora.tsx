@@ -238,9 +238,9 @@ export function PainelVendedora({
           <div className="ml-auto flex flex-wrap items-center gap-3">
             <div className="rounded-2xl border border-border bg-primary-soft/60 px-4 py-2 text-xs text-graphite">
               <p className="font-semibold">{visaoVendedora ? "Sua comissão" : "Comissão"}</p>
-              <p>
-                Vende: <b>{PCT_VENDEU}%</b> · Trouxe e vendeu: <b>{PCT_TROUXE_E_VENDEU}%</b> · Trouxe, outra vendeu: <b>{PCT_TROUXE}%</b>
-              </p>
+              <p>Vende: <b>{PCT_VENDEU}%</b></p>
+              <p>Trouxe e vendeu: <b>{PCT_TROUXE_E_VENDEU}%</b></p>
+              <p>Trouxe, outra vendeu: <b>{PCT_TROUXE}%</b></p>
             </div>
             {onSalvarCor && <EscolherCor cor={tons.cor} onSalvar={onSalvarCor} />}
           </div>
