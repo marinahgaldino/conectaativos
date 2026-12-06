@@ -139,7 +139,7 @@ export function desenharIndustrial(ctx: CanvasRenderingContext2D, estado: Estudi
   const cabecalho = ctx.createLinearGradient(0, 0, 0, limiteTopo);
   cabecalho.addColorStop(0, p.escuro); cabecalho.addColorStop(1, p.transparente);
   ctx.fillStyle = cabecalho; ctx.fillRect(0, 0, W, limiteTopo);
-  if (local) { ctx.fillStyle = p.escuro; ctx.fillRect(0, base, W, H - base); }
+  // Localização: sem barra própria; fica no mesmo escuro da faixa (segue a intensidade).
   ctx.restore();
 
   if (logo) ctx.drawImage(logo, margem, margem, logoW, logoH);
