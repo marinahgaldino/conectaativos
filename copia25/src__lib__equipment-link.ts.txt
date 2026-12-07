@@ -1,0 +1,36 @@
+export interface EquipmentLinkSource {
+  id: string;
+  titulo?: string | null | undefined;
+  fabricante?: string | null | undefined;
+  modelo?: string | null | undefined;
+  linkCode?: string | undefined;
+}
+const ignoradas = new Set(["de", "da", "do", "das", "dos", "com", "para", "e", "a", "o", "as", "os", "em", "na", "no"]);
+export const compactEquipmentId = (id: string) => id.replace(/-/g, "").toLowerCase();
+export function equipmentSlug(titulo: string): string {
+  return titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/)
+    .filter((p) => p && !ignoradas.has(p)).slice(0, 5).join("-") || "equipamento";
+}
+/** Only colliding prefixes grow until each code uniquely identifies its UUID. */
+export function equipmentLinkCodes(ids: string[]): Map<string, string> {
+  const unicos = [...new Set(ids.map(compactEquipmentId))];
+  const resultado = new Map<string, string>();
+  for (const id of ids) {
+    const compacto = compactEquipmentId(id);
+    let tamanho = 6;
+    while (tamanho < compacto.length && unicos.some((outro) => outro !== compacto && outro.startsWith(compacto.slice(0, tamanho)))) tamanho++;
+    resultado.set(id, compacto.slice(0, tamanho));
+  }
+  return resultado;
+}
+export function equipmentLinkParam(e: EquipmentLinkSource): string {
+  const titulo = e.titulo?.trim() || [e.fabricante, e.modelo].filter(Boolean).join(" ");
+  return `${equipmentSlug(titulo)}-${e.linkCode || compactEquipmentId(e.id).slice(0, 6)}`;
+}
+export const equipmentPath = (e: EquipmentLinkSource) => `/equipamento/${equipmentLinkParam(e)}`;
+export const equipmentLink = (e: EquipmentLinkSource) => `https://conectaativos.ind.br${equipmentPath(e)}`;
+export function equipmentCodeFromParam(param: string): string | null {
+  const codigo = param.slice(param.lastIndexOf("-") + 1).toLowerCase();
+  return /^[a-f0-9]{6,32}$/.test(codigo) ? codigo : null;
+}
