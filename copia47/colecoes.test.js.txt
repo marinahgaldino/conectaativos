@@ -1,0 +1,21 @@
+import { test, expect } from "bun:test";
+import { slugColecao, colecaoVisivel, itemColecaoVisivel } from "./colecoes";
+test("slug de coleção sem acentos e editável", () => {
+  expect(slugColecao("Equipamentos para Indústria de Alimentos")).toBe("equipamentos-para-industria-de-alimentos");
+  expect(slugColecao("industria-de-alimentos")).toBe("industria-de-alimentos");
+});
+test("apenas coleção ativa é pública", () => {
+  expect(colecaoVisivel({ ativa: false })).toBe(false);
+  expect(colecaoVisivel({ ativa: true })).toBe(true);
+});
+test("Home exige ativa e mostrar_na_home", () => {
+  expect(colecaoVisivel({ ativa: true, mostrar_na_home: true }, true)).toBe(true);
+  expect(colecaoVisivel({ ativa: false, mostrar_na_home: true }, true)).toBe(false);
+  expect(colecaoVisivel({ ativa: true, mostrar_na_home: false }, true)).toBe(false);
+});
+test("coleções exibem só anúncios públicos não rascunhos", () => {
+  expect(itemColecaoVisivel({ publicado: true, rascunho: false, aprovacao: "aprovado" })).toBe(true);
+  expect(itemColecaoVisivel({ publicado: false, rascunho: false, aprovacao: "aprovado" })).toBe(false);
+  expect(itemColecaoVisivel({ publicado: true, rascunho: true, aprovacao: "aprovado" })).toBe(false);
+  expect(itemColecaoVisivel({ publicado: true, rascunho: false, aprovacao: "recusado" })).toBe(false);
+});
