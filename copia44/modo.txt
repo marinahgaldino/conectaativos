@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+
+/**
+ * Tipo do projeto do cliente: venda (anúncios no site) ou consulta de preço
+ * (relatório de sugestão de preço, sem venda). Por enquanto fica guardado neste
+ * navegador; o padrão é "venda".
+ */
+export type ModoProjeto = "venda" | "consulta";
+
+export const TEXTOS_MODO = {
+  venda: {
+    titulo: "Projeto de venda: equipamentos e valores",
+    valorItem: "Valor que você recebe",
+    total: "Total que você recebe",
+    rodape:
+      "Conecta Ativos · conectaativos.ind.br · Valores líquidos que você recebe por equipamento.",
+    ordem: "maior valor a receber primeiro",
+  },
+  consulta: {
+    titulo: "Consulta de preço: sugestão de valores de venda",
+    valorItem: "Sugestão de preço de venda",
+    total: "Soma das sugestões de preço",
+    rodape:
+      "Sugestão comercial de preço, com base em anúncios públicos de equipamentos similares e nas informações recebidas. Não é laudo técnico de avaliação (ABNT NBR 14653) nem parecer de engenharia.",
+    ordem: "maior sugestão de preço primeiro",
+  },
+} as const;
+
+const chave = (clienteId: string) => `modo-projeto:${clienteId}`;
+
+export function lerModoProjeto(v: unknown): ModoProjeto {
+  return v === "consulta" ? "consulta" : "venda";
+}
+
+export function useModoProjeto(clienteId: string): [ModoProjeto, (m: ModoProjeto) => void] {
+  const [modo, setModo] = useState<ModoProjeto>("venda");
+  useEffect(() => {
+    try {
+      setModo(lerModoProjeto(localStorage.getItem(chave(clienteId))));
+    } catch {
+      /* sem armazenamento: fica "venda" */
+    }
+  }, [clienteId]);
+  const mudar = (m: ModoProjeto) => {
+    setModo(m);
+    try {
+      localStorage.setItem(chave(clienteId), m);
+    } catch {
+      /* ignora */
+    }
+  };
+  return [modo, mudar];
+}
