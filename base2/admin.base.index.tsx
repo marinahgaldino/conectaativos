@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { listContatos, type ContatoLista } from "@/lib/base.functions";
 import { CARTEIRAS, COR_CARTEIRA, NOME_CARTEIRA, normalizar, SETORES, type Carteira } from "@/lib/base";
 import { abrirConversaWhats } from "@/whatsapp/WhatsAppLateral";
-import { Opcoes } from "@/components/admin/Opcoes";
 import { cn } from "@/lib/utils";
 
 const VISTAS = ["geral", "vendem", "leads", "procuras"] as const;
@@ -57,7 +56,12 @@ function quando(iso: string) {
 const ehKeyContact = (c: ContatoLista) => Boolean(c.nome?.trim() && (c.telefone?.trim() || c.email?.trim()));
 /** Ordem alfabética pelo nome da pessoa ou pela empresa (sem empresa vai pelo nome). */
 const chaveOrdem = (c: ContatoLista, ordem: "nome" | "empresa" | "recentes") =>
-  normalizar((ordem === "empresa" ? c.empresa || c.nome : c.nome || c.empresa) || "");
+  normalizar((ordem === "empresa" ? c.empresa || nomeLimpo(c.nome) : nomeLimpo(c.nome) || c.empresa) || "");
+/** Nome que vem do WhatsApp: tira o "~" do começo; nome só de emoji/símbolo conta como sem nome. */
+function nomeLimpo(n: string | null | undefined): string {
+  const t = (n ?? "").replace(/^[\s~]+/, "").trim();
+  return /[\p{L}\p{N}]/u.test(t) ? t : "";
+}
 
 function BasePage() {
   const { ver = "geral", carteira: carteiraUrl } = Route.useSearch();
@@ -72,6 +76,8 @@ function BasePage() {
   const padrao = data && !data.admin && data.carteira ? data.carteira : "";
   const carteira = carteiraSel === "__todas" ? "" : carteiraSel || carteiraUrl || padrao;
   const minhaCarteira = !!data && !data.admin && !!data.carteira && carteira === data.carteira;
+  // "Minha carteira": a da pessoa logada (administradora = carteira da Marina).
+  const minha = data?.carteira || (data?.admin ? "marina" : "");
 
   const lista = useMemo(() => {
     const t = normalizar(termo);
@@ -136,24 +142,6 @@ function BasePage() {
         </Button>
       </div>
 
-      {data && !data.admin && data.carteira && (
-        <div className="mt-4 flex rounded-xl border border-border p-0.5 md:hidden">
-          <button
-            type="button"
-            onClick={() => setCarteiraSel(data.carteira ?? "")}
-            className={cn("flex-1 rounded-lg py-1.5 text-xs font-semibold", minhaCarteira ? "bg-primary text-primary-foreground" : "text-metal")}
-          >
-            Minha carteira
-          </button>
-          <button
-            type="button"
-            onClick={() => setCarteiraSel("__todas")}
-            className={cn("flex-1 rounded-lg py-1.5 text-xs font-semibold", !carteira ? "bg-primary text-primary-foreground" : "text-metal")}
-          >
-            Base geral
-          </button>
-        </div>
-      )}
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[240px] flex-1">
@@ -175,49 +163,66 @@ function BasePage() {
             </button>
           )}
         </div>
-        <div className={cn("flex w-full min-w-0 flex-col gap-3", !admin && "max-md:hidden")}>
-          <Opcoes
-            titulo="Tipo de produção"
-            valor={setor}
-            onChange={setSetor}
-            opcoes={[
-              { valor: "", rotulo: `Todos (${daVista.length})` },
-              ...SETORES.filter((s) => (porSetor.get(s) ?? 0) > 0 || s === setor).map((s) => ({
-                valor: s,
-                rotulo: `${s} (${porSetor.get(s) ?? 0})`,
-              })),
-            ]}
-          />
-          {data && (
-            <Opcoes
-              titulo="Carteira"
-              valor={carteira}
-              onChange={(v) => setCarteiraSel(v || "__todas")}
-              opcoes={[{ valor: "", rotulo: "Todas" }, ...CARTEIRAS.map((c) => ({ valor: c as string, rotulo: NOME_CARTEIRA[c] }))]}
-            />
+        <div className="flex w-full min-w-0 flex-col gap-2">
+          {data && minha && (
+            <div className="grid grid-cols-2 rounded-2xl bg-muted p-1 text-sm font-semibold md:w-80">
+              <button
+                type="button"
+                onClick={() => setCarteiraSel(minha)}
+                className={cn("h-9 rounded-xl transition-colors", carteira === minha ? "bg-surface text-graphite shadow-sm" : "text-metal")}
+              >
+                Minha carteira
+              </button>
+              <button
+                type="button"
+                onClick={() => setCarteiraSel("__todas")}
+                className={cn("h-9 rounded-xl transition-colors", !carteira ? "bg-surface text-graphite shadow-sm" : "text-metal")}
+              >
+                Todos
+              </button>
+            </div>
           )}
-          <Opcoes
-            titulo="Ordem"
-            valor={ordem}
-            onChange={setOrdem}
-            opcoes={[
-              { valor: "nome", rotulo: "Nome A–Z" },
-              { valor: "empresa", rotulo: "Empresa A–Z" },
-              { valor: "recentes", rotulo: "Último contato" },
-            ]}
-          />
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+            {[{ v: "", r: `Todos · ${daVista.length}` }, ...SETORES.filter((x) => (porSetor.get(x) ?? 0) > 0 || x === setor).map((x) => ({ v: x, r: `${x} · ${porSetor.get(x) ?? 0}` }))].map((o) => (
+              <button
+                key={o.v || "todos"}
+                type="button"
+                onClick={() => setSetor(o.v)}
+                className={cn(
+                  "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition-colors",
+                  setor === o.v ? "bg-graphite text-white" : "border border-border bg-surface text-graphite",
+                )}
+              >
+                {o.r}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 md:w-[28rem]">
+            <div className="grid flex-1 grid-cols-3 rounded-2xl bg-muted p-1 text-xs font-semibold">
+              {([["nome", "A–Z"], ["empresa", "Empresa"], ["recentes", "Recentes"]] as const).map(([v, r]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setOrdem(v)}
+                  className={cn("h-8 rounded-xl transition-colors", ordem === v ? "bg-surface text-graphite shadow-sm" : "text-metal")}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSoChave(!soChave)}
+              aria-pressed={soChave}
+              className={cn(
+                "flex h-10 shrink-0 items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold",
+                soChave ? "border-primary bg-primary-soft text-primary-deep" : "border-border bg-surface text-graphite",
+              )}
+            >
+              <KeyRound className="h-4 w-4" /> Só chave
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setSoChave(!soChave)}
-          className={cn(
-            "flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold",
-            soChave ? "border-primary bg-primary-soft text-primary-deep" : "border-input bg-surface text-graphite",
-            !admin && "max-md:hidden",
-          )}
-        >
-          <KeyRound className="h-4 w-4" /> Só contatos-chave
-        </button>
       </div>
 
       {isLoading && <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-metal" />}
@@ -244,7 +249,8 @@ function BasePage() {
 
       <ul className="mt-1 grid gap-2">
         {lista.map((c) => {
-          const letra = ordem !== "recentes" ? chaveOrdem(c, ordem).charAt(0).toUpperCase() || "#" : "";
+          const inicial = chaveOrdem(c, ordem).charAt(0).toUpperCase();
+          const letra = ordem !== "recentes" ? (/[A-Z]/.test(inicial) ? inicial : "#") : "";
           const podeMexer = admin || c.carteira === data?.carteira;
           const mostrarLetra = letra && letra !== letraAnterior;
           letraAnterior = letra || letraAnterior;
@@ -254,11 +260,11 @@ function BasePage() {
               <div className={cn("flex min-w-0 flex-row items-center gap-3 rounded-2xl border border-border bg-surface px-3 py-2 transition-colors hover:border-primary lg:gap-4 lg:px-4 lg:py-3", !admin && "max-md:flex-row max-md:items-center")}>
                 <Link to="/admin/base/$id" params={{ id: c.id }} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 lg:flex-nowrap lg:gap-4">
                   <span className="flex min-w-0 max-w-full shrink-0 flex-col lg:w-[200px]">
-                    <span className="truncate font-semibold text-graphite">{c.nome || c.empresa || "Sem nome"}</span>
+                    <span className="truncate font-semibold text-graphite">{nomeLimpo(c.nome) || c.empresa || c.telefone || "Sem nome"}</span>
                     {c.cargo && <span className="truncate text-xs text-metal max-lg:hidden">{c.cargo}</span>}
                   </span>
                   <span className={cn("min-w-0 flex-1 truncate text-sm text-graphite", ordem === "empresa" && "font-semibold")}>
-                    {c.nome ? c.empresa : ""}
+                    {nomeLimpo(c.nome) ? c.empresa : ""}
                     {(c.cidade || c.estado) && <span className="text-metal"> · {[c.cidade, c.estado].filter(Boolean).join("/")}</span>}
                   </span>
                   <span aria-hidden className="basis-full lg:hidden" />
