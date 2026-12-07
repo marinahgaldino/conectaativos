@@ -1,0 +1,148 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { CheckCircle2, Loader2, Mail, MessageCircle } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  listSellRequests,
+  resendSellRequestNotification,
+  setSellRequestStatus,
+} from "@/lib/sell-requests.functions";
+
+export const Route = createFileRoute("/_authenticated/admin/solicitacoes")({
+  component: AdminSolicitacoes,
+});
+
+function whatsappLink(telefone: string, nome: string, categoria: string) {
+  const digitos = telefone.replace(/\D/g, "");
+  const numero = digitos.startsWith("55") ? digitos : `55${digitos}`;
+  const primeiroNome = nome.trim().split(/\s+/)[0] ?? "";
+  const texto = `Olá ${primeiroNome}, aqui é da Conecta Ativos. Recebemos o cadastro do seu equipamento (${categoria}) e gostaria de conversar sobre a venda.`;
+  return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
+}
+
+function AdminSolicitacoes() {
+  const buscar = useServerFn(listSellRequests);
+  const atualizar = useServerFn(setSellRequestStatus);
+  const reenviar = useServerFn(resendSellRequestNotification);
+  const queryClient = useQueryClient();
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["admin", "solicitacoes"],
+    queryFn: () => buscar(),
+  });
+  const lista = data ?? [];
+
+  const mudarStatus = useMutation({
+    mutationFn: (vars: { id: string; status: "novo" | "atendido" }) => atualizar({ data: vars }),
+    onSuccess: () => {
+      toast.success("Solicitação atualizada.");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "solicitacoes"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível atualizar."),
+  });
+
+  const reenviarAviso = useMutation({
+    mutationFn: (id: string) => reenviar({ data: { id } }),
+    onSuccess: () => toast.success("Aviso reenviado para marinahgaldino@gmail.com."),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível enviar o e-mail."),
+  });
+
+  return (
+    <div className="min-w-0">
+      <h1 className="text-2xl font-semibold text-graphite">Quero vender</h1>
+      <p className="mt-1 text-sm text-metal">
+        Cadastros enviados por visitantes pelo botão “Quero vender meu equipamento”.
+      </p>
+
+      {isLoading && (
+        <p className="mt-6 flex items-center gap-2 text-sm text-metal">
+          <Loader2 className="h-4 w-4 animate-spin" /> Carregando solicitações...
+        </p>
+      )}
+      {error && <p className="mt-6 text-sm text-destructive">Não foi possível carregar as solicitações.</p>}
+
+      <ul className="mt-6 space-y-3">
+        {!isLoading && lista.length === 0 && (
+          <li className="rounded-3xl border border-border bg-surface p-5 text-sm text-metal shadow-soft">
+            Nenhuma solicitação recebida ainda.
+          </li>
+        )}
+
+        {lista.map((s) => (
+          <li key={s.id} className="min-w-0 rounded-3xl border border-border bg-surface p-4 shadow-soft">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-graphite">{s.nome}</p>
+              <span
+                className={
+                  s.status === "atendido"
+                    ? "shrink-0 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold text-primary-deep"
+                    : "shrink-0 rounded-full bg-graphite px-2.5 py-0.5 text-[11px] font-semibold text-graphite-foreground"
+                }
+              >
+                {s.status === "atendido" ? "Atendido" : "Novo"}
+              </span>
+            </div>
+
+            <p className="mt-1 text-xs text-metal">
+              {s.categoria}
+              {s.empresa ? ` · ${s.empresa}` : ""} ·{" "}
+              {new Date(s.created_at).toLocaleDateString("pt-BR")}
+            </p>
+            <p className="mt-2 whitespace-pre-line text-sm text-graphite">{s.descricao}</p>
+            <p className="mt-2 text-xs text-metal">
+              {s.telefone} · {s.email}
+            </p>
+
+            {s.fotosUrls.length > 0 && (
+              <ul className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                {s.fotosUrls.map((url) => (
+                  <li key={url} className="shrink-0">
+                    <a href={url} target="_blank" rel="noreferrer">
+                      <img
+                        src={url}
+                        alt={`Foto do equipamento de ${s.nome}`}
+                        className="h-20 w-28 rounded-xl border border-border object-cover"
+                      />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <Button className="h-11 rounded-2xl px-5 text-sm font-semibold" asChild>
+                <a href={whatsappLink(s.telefone, s.nome, s.categoria)} target="_blank" rel="noreferrer">
+                  <MessageCircle className="mr-1.5 h-4 w-4 shrink-0" />
+                  Responder no WhatsApp
+                </a>
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11 rounded-2xl px-5 text-sm font-semibold"
+                disabled={mudarStatus.isPending}
+                onClick={() =>
+                  mudarStatus.mutate({ id: s.id, status: s.status === "atendido" ? "novo" : "atendido" })
+                }
+              >
+                <CheckCircle2 className="mr-1.5 h-4 w-4 shrink-0" />
+                {s.status === "atendido" ? "Marcar como novo" : "Marcar como atendido"}
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11 rounded-2xl px-5 text-sm font-semibold"
+                disabled={reenviarAviso.isPending}
+                onClick={() => reenviarAviso.mutate(s.id)}
+              >
+                <Mail className="mr-1.5 h-4 w-4 shrink-0" />
+                Reenviar aviso por e-mail
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
