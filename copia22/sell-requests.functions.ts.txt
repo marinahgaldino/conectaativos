@@ -1,0 +1,188 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { BUCKET, SIGNED_TTL } from "@/lib/equipments-map";
+import { isAdminUser } from "@/lib/roles.server";
+
+const MAX_FOTOS = 8;
+/** ~4 MB em base64 por foto (as fotos já vêm comprimidas pela marca d'água). */
+const MAX_BASE64 = 4 * 1024 * 1024;
+
+const fotoSchema = z.object({
+  nome: z.string().trim().min(1).max(180),
+  tipo: z.string().trim().min(3).max(60),
+  base64: z.string().min(16).max(MAX_BASE64),
+});
+
+export const sellRequestSchema = z.object({
+  nome: z.string().trim().min(5, "Informe seu nome completo.").max(120),
+  email: z.string().trim().email("Informe um e-mail válido.").max(160),
+  telefone: z.string().trim().min(8, "Informe um telefone com DDD.").max(40),
+  empresa: z.string().trim().max(160).optional().default(""),
+  categoria: z.string().trim().min(2, "Escolha a categoria.").max(80),
+  descricao: z.string().trim().min(10, "Descreva o equipamento.").max(4000),
+  fotos: z.array(fotoSchema).max(MAX_FOTOS).default([]),
+});
+
+export type SellRequestInput = z.input<typeof sellRequestSchema>;
+
+function base64ToBytes(base64: string): Uint8Array {
+  const limpo = base64.includes(",") ? base64.slice(base64.indexOf(",") + 1) : base64;
+  const bin = atob(limpo);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+/** Envio público do mini-cadastro "Quero vender meu equipamento". */
+export const createSellRequest = createServerFn({ method: "POST" })
+  .inputValidator((input: SellRequestInput) => sellRequestSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const pasta = `solicitacoes/${crypto.randomUUID()}`;
+    const caminhos: string[] = [];
+
+    for (const [indice, foto] of data.fotos.entries()) {
+      const extensao = foto.tipo.includes("png")
+        ? "png"
+        : foto.tipo.includes("webp")
+          ? "webp"
+          : "jpg";
+      const caminho = `${pasta}/${indice + 1}.${extensao}`;
+      const { error } = await supabaseAdmin.storage
+        .from(BUCKET)
+        .upload(caminho, base64ToBytes(foto.base64), { contentType: foto.tipo, upsert: false });
+      if (!error) caminhos.push(caminho);
+    }
+
+    const { data: row, error } = await supabaseAdmin
+      .from("solicitacoes_venda")
+      .insert({
+        nome: data.nome,
+        email: data.email,
+        telefone: data.telefone,
+        empresa: data.empresa || null,
+        categoria: data.categoria,
+        descricao: data.descricao,
+        fotos: caminhos,
+      })
+      .select("id")
+      .single();
+
+    if (error) throw new Error(error.message);
+
+    // Aviso por e-mail para a administradora; falha no e-mail não impede o registro.
+    try {
+      console.log(`[aviso-solicitacao] solicitação ${row.id} salva; iniciando aviso por e-mail`);
+      const { notificarNovaSolicitacao } = await import("@/lib/sell-requests-email.server");
+      const resultado = await notificarNovaSolicitacao(supabaseAdmin, {
+        nome: data.nome,
+        email: data.email,
+        telefone: data.telefone,
+        empresa: data.empresa || null,
+        categoria: data.categoria,
+        descricao: data.descricao,
+        fotos: caminhos,
+      });
+      console.log(
+        `[aviso-solicitacao] resultado da solicitação ${row.id}: ok=${resultado.ok} status=${resultado.status} id=${resultado.id ?? "sem-id"}`,
+      );
+    } catch (erroEmail) {
+      console.error("[aviso-solicitacao] erro inesperado ao notificar:", erroEmail);
+    }
+
+    return { id: row.id as string, fotos: caminhos.length };
+  });
+
+export interface SellRequest {
+  id: string;
+  nome: string;
+  email: string;
+  telefone: string;
+  empresa: string | null;
+  categoria: string;
+  descricao: string;
+  status: string;
+  created_at: string;
+  fotos: string[];
+}
+
+/** Lista as solicitações recebidas (somente a administradora). */
+export const listSellRequests = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const isAdmin = await isAdminUser(context.supabase, context.userId);
+    if (!isAdmin) throw new Error("Apenas a administradora pode ver as solicitações.");
+
+    const { data, error } = await context.supabase
+      .from("solicitacoes_venda")
+      .select("id, nome, email, telefone, empresa, categoria, descricao, status, created_at, fotos")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+
+    const rows = (data ?? []) as unknown as SellRequest[];
+    const bucket = context.supabase.storage.from(BUCKET);
+
+    return Promise.all(
+      rows.map(async (row) => {
+        const urls: string[] = [];
+        for (const caminho of row.fotos ?? []) {
+          const assinada = await bucket.createSignedUrl(caminho, SIGNED_TTL);
+          if (assinada.data?.signedUrl) urls.push(assinada.data.signedUrl);
+        }
+        return { ...row, fotosUrls: urls };
+      }),
+    );
+  });
+
+/** Marca a solicitação como atendida ou volta para nova (somente administradora). */
+export const setSellRequestStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string; status: "novo" | "atendido" }) => input)
+  .handler(async ({ data, context }) => {
+    const isAdmin = await isAdminUser(context.supabase, context.userId);
+    if (!isAdmin) throw new Error("Apenas a administradora pode atualizar as solicitações.");
+
+    const { error } = await context.supabase
+      .from("solicitacoes_venda")
+      .update({ status: data.status })
+      .eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { id: data.id };
+  });
+
+/** Reenvia o aviso por e-mail de uma solicitação já recebida (somente administradora). */
+export const resendSellRequestNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string }) => input)
+  .handler(async ({ data, context }) => {
+    const isAdmin = await isAdminUser(context.supabase, context.userId);
+    if (!isAdmin) throw new Error("Apenas a administradora pode reenviar o aviso.");
+
+    const { data: row, error } = await context.supabase
+      .from("solicitacoes_venda")
+      .select("nome, email, telefone, empresa, categoria, descricao, fotos")
+      .eq("id", data.id)
+      .single();
+    if (error) throw new Error(error.message);
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { notificarNovaSolicitacao } = await import("@/lib/sell-requests-email.server");
+
+    const resultado = await notificarNovaSolicitacao(supabaseAdmin, {
+      nome: row.nome,
+      email: row.email,
+      telefone: row.telefone,
+      empresa: row.empresa ?? null,
+      categoria: row.categoria,
+      descricao: row.descricao,
+      fotos: (row.fotos ?? []) as string[],
+    });
+
+    if (!resultado.ok) {
+      throw new Error(`Não foi possível enviar o e-mail [${resultado.status}]: ${resultado.detalhe}`);
+    }
+    return { ok: true, id: resultado.id };
+  });

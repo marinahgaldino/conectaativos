@@ -1,0 +1,91 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { ItemPlanilha } from "@/lib/cliente-planilha.functions";
+import type { ReferenciaPreco } from "@/lib/referencias-preco";
+
+const MAX_FOTOS = 12;
+
+/**
+ * Visão do projeto de um cliente: dados de cada anúncio, fotos (URLs assinadas),
+ * precificação privada e links de referência de preço.
+ * Usada pela visão da administradora e pelo link do proprietário (que esconde a margem).
+ */
+export async function montarPlanilha(cliente: unknown, clienteId: string) {
+  const sb = cliente as SupabaseClient;
+  const { data: dadosCliente, error } = await sb
+    .from("clientes")
+    .select("id, nome, cidade, estado, status")
+    .eq("id", clienteId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!dadosCliente) return null;
+
+  const { data: links, error: e2 } = await sb
+    .from("cliente_equipamentos")
+    .select(
+      "created_at, equipments(id, titulo, fabricante, modelo, ano, cidade, estado, descricao, itens_inclusos, tecnicos, setores, status, novo, negociavel, rascunho, publicado, preco_min, preco_max, preco_promocional, modo_preco, sob_consulta, imagem, fotos)",
+    )
+    .eq("cliente_id", clienteId)
+    .order("created_at");
+  if (e2) throw new Error(e2.message);
+  type Linha = Omit<ItemPlanilha, "fotosUrls" | "valorCliente" | "comissaoPct" | "referencias"> & {
+    imagem: string | null;
+    fotos: string[] | null;
+  };
+  const rows = ((links ?? []) as unknown as { equipments: Linha | null }[])
+    .map((l) => l.equipments)
+    .filter((e): e is Linha => !!e);
+  const ids = rows.map((r) => r.id);
+
+  // Fotos: capa primeiro, depois as demais (sem repetir).
+  const fotosPorItem = rows.map((r) => {
+    const todas = [r.imagem, ...(r.fotos ?? [])].filter((p): p is string => !!p);
+    return [...new Set(todas)].slice(0, MAX_FOTOS);
+  });
+  const paths = [...new Set(fotosPorItem.flat().filter((p) => !p.startsWith("http")))];
+  const assinadas = new Map<string, string>();
+  if (paths.length) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: signed } = await supabaseAdmin.storage
+      .from("equipamentos")
+      .createSignedUrls(paths, 60 * 60);
+    for (const s of signed ?? []) if (s?.path && s.signedUrl) assinadas.set(s.path, s.signedUrl);
+  }
+
+  // Precificação privada e referências — falha aqui não derruba a página.
+  const precos = new Map<string, { valor_cliente: number | null; comissao_pct: number | null }>();
+  const refs = new Map<string, ReferenciaPreco[]>();
+  if (ids.length) {
+    const { data: pr } = await sb
+      .from("equipment_precificacao")
+      .select("equipment_id, valor_cliente, comissao_pct")
+      .in("equipment_id", ids);
+    for (const p of (pr ?? []) as {
+      equipment_id: string;
+      valor_cliente: number | null;
+      comissao_pct: number | null;
+    }[])
+      precos.set(p.equipment_id, p);
+    const { data: rf } = await sb
+      .from("equipment_referencias_preco")
+      .select("id, equipment_id, url, titulo, preco, created_at")
+      .in("equipment_id", ids)
+      .order("ordem", { ascending: true, nullsFirst: false })
+      .order("created_at");
+    for (const { equipment_id, ...r } of (rf ?? []) as (ReferenciaPreco & { equipment_id: string })[])
+      refs.set(equipment_id, [...(refs.get(equipment_id) ?? []), r]);
+  }
+
+  const itens: ItemPlanilha[] = rows.map(({ imagem: _i, fotos: _f, ...r }, i) => ({
+    ...r,
+    tecnicos: r.tecnicos ?? null,
+    setores: r.setores ?? [],
+    fotosUrls: (fotosPorItem[i] ?? [])
+      .map((p) => (p.startsWith("http") ? p : (assinadas.get(p) ?? null)))
+      .filter((u): u is string => !!u),
+    valorCliente: precos.get(r.id)?.valor_cliente ?? null,
+    comissaoPct: precos.get(r.id)?.comissao_pct ?? null,
+    referencias: refs.get(r.id) ?? [],
+  }));
+  return { cliente: dadosCliente, itens };
+}
