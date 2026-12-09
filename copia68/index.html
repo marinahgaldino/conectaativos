@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Inventário de equipamentos</title>
+<meta property="og:title" content="Inventário de equipamentos">
+<meta property="og:description" content="Informe o valor pretendido para cada item.">
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}html,body{margin:0}body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f4f5f7;color:#1f2937;-webkit-text-size-adjust:100%}
+.top{background:#fff;border-bottom:1px solid #e5e7eb;padding:18px 16px 14px}.cx{max-width:640px;margin:0 auto}
+h1{font-size:20px;margin:0}.sub{font-size:13px;color:#6b7280;margin-top:4px;line-height:1.45}
+.prog{margin-top:12px;font-size:12px;color:#6b7280}.bar{height:6px;background:#e5e7eb;border-radius:9px;margin-top:6px;overflow:hidden}.bar i{display:block;height:6px;width:0;background:#374151;transition:width .3s}
+.wrap{padding:12px 16px 120px}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;margin-bottom:12px}
+.ph{position:relative;aspect-ratio:4/3;overflow:hidden;background:#e5e7eb}.ph .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(18px);transform:scale(1.1);opacity:.8}.ph .fg{position:relative;width:100%;height:100%;object-fit:contain}
+.n{position:absolute;left:8px;top:8px;background:rgba(17,24,39,.75);color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:3px 9px}
+.sf{padding:12px 12px 0}.sf .n{position:static;display:inline-block}
+.bd{padding:12px}.t{font-size:15px;font-weight:600}.m{font-size:12px;color:#6b7280;margin-top:2px}
+.tem{margin-top:8px;font-size:12px;color:#15803d}
+label{display:block;font-size:12px;color:#6b7280;margin-top:10px}
+.in{margin-top:4px;display:flex;align-items:center;border:1px solid #d1d5db;border-radius:12px;padding:0 12px;height:44px;background:#fff}
+.in:focus-within,textarea:focus{border-color:#374151;box-shadow:0 0 0 3px rgba(55,65,81,.12);outline:none}
+.in span{color:#6b7280;margin-right:6px;font-size:15px}.in input{border:0;outline:0;font:inherit;font-size:16px;width:100%;background:transparent;color:#1f2937}
+textarea{width:100%;margin-top:4px;border:1px solid #d1d5db;border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;min-height:56px;resize:vertical;color:#1f2937;background:#fff}
+.st{font-size:11px;margin-top:6px;min-height:14px;color:#6b7280}.st.ok{color:#15803d}.st.er{color:#b91c1c}
+.foot{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e5e7eb;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.btn{display:flex;width:100%;height:48px;border:0;border-radius:14px;background:#1f2937;color:#fff;font:inherit;font-weight:700;align-items:center;justify-content:center;font-size:15px;cursor:pointer}
+.hint{font-size:11px;color:#6b7280;text-align:center;margin-top:6px}
+.msg{padding:40px 16px;text-align:center;color:#6b7280;font-size:14px}
+.geral{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px}
+</style>
+</head>
+<body>
+<div class="top"><div class="cx"><h1 id="titulo">Inventário</h1><div class="sub">Informe o valor pretendido para cada item. Se quiser, deixe uma observação. Tudo é salvo automaticamente e você pode voltar e alterar pelo mesmo link.</div>
+<div class="prog" id="prog"></div></div></div>
+<div class="wrap"><div class="cx" id="lista"><div class="msg">Carregando…</div></div></div>
+<div class="foot" id="foot" hidden><div class="cx"><button class="btn" id="enviar" type="button">Enviar valores</button><div class="hint" id="hint">Cada valor é salvo automaticamente</div></div></div>
+<script>
+(function(){
+  var token = location.pathname.replace(/^\/+|\/+$/g, "");
+  var api = "/api/" + encodeURIComponent(token);
+  var lista = document.getElementById("lista");
+  var itens = [];
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function brl(v){ return v == null ? "" : Number(v).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function progresso(){
+    var n = itens.filter(function(i){ return i.valor != null; }).length;
+    document.getElementById("prog").innerHTML = n + " de " + itens.length + " itens com valor<div class=\"bar\"><i style=\"width:" + (itens.length ? Math.round(n*100/itens.length) : 0) + "%\"></i></div>";
+  }
+  function salvar(corpo, st){
+    if (st){ st.className = "st"; st.textContent = "Salvando…"; }
+    return fetch(api, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(corpo)})
+      .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.erro || "Erro"); return j; }); })
+      .then(function(j){ if (st){ st.className = "st ok"; st.textContent = "✓ Salvo"; } return j; })
+      .catch(function(e){ if (st){ st.className = "st er"; st.textContent = "Não salvou. Verifique a internet e tente de novo."; } throw e; });
+  }
+  function campo(el, ev, fn){ var t; el.addEventListener(ev, function(){ clearTimeout(t); t = setTimeout(fn, 900); }); el.addEventListener("blur", function(){ clearTimeout(t); fn(); }); }
+  function render(d){
+    document.getElementById("titulo").textContent = "Inventário " + d.nome;
+    document.title = "Inventário " + d.nome;
+    itens = d.itens;
+    var h = "";
+    itens.forEach(function(i, k){
+      var foto = i.foto ? '<div class="ph"><img class="bg" alt="" loading="lazy" src="' + api + '/foto/' + i.id + '"><img class="fg" alt="" loading="lazy" src="' + api + '/foto/' + i.id + '"><span class="n">Item ' + i.numero + '</span></div>' : '<div class="sf"><span class="n">Item ' + i.numero + '</span></div>';
+      h += '<div class="card" data-k="' + k + '">' + foto + '<div class="bd">' +
+        '<div class="t">' + esc(i.titulo || "Equipamento a identificar") + '</div>' +
+        (i.detalhes ? '<div class="m">' + esc(i.detalhes) + '</div>' : '') +
+        (i.pede_dados
+          ? (i.titulo
+            ? '<label>Precisamos de mais detalhes deste item — quantidade de cada, capacidades, fabricante, ano, estado</label><textarea class="dados" placeholder="Ex.: 2 de 450 L e 1 de 600 L, fabricante X, ano 2010">'
+            : '<label>Dados técnicos — o que é, fabricante, modelo, capacidade, ano</label><textarea class="dados" placeholder="Ex.: reator 500 L, fabricante X, ano 2010">') + esc(i.dados) + '</textarea>'
+          : '<div class="tem">✓ Dados técnicos já recebidos</div>') +
+        '<label>Valor pretendido</label><div class="in"><span>R$</span><input class="valor" inputmode="decimal" placeholder="0,00" value="' + esc(brl(i.valor)) + '"></div>' +
+        '<label>Observação (opcional)</label><textarea class="obs" placeholder="Ex.: valor por unidade, retirada, estado…">' + esc(i.obs) + '</textarea>' +
+        '<div class="st"></div></div></div>';
+    });
+    h += '<div class="geral"><div class="t">Observação geral (opcional)</div><textarea id="geral" placeholder="Algo que valha para todos os itens">' + esc(d.obs_geral) + '</textarea><div class="st" id="stg"></div></div>';
+    lista.innerHTML = h;
+    progresso();
+    document.getElementById("foot").hidden = false;
+    Array.prototype.forEach.call(lista.querySelectorAll(".card"), function(c){
+      var i = itens[+c.getAttribute("data-k")], st = c.querySelector(".st");
+      var v = c.querySelector(".valor"), o = c.querySelector(".obs"), dd = c.querySelector(".dados");
+      var ultimo = {valor: v.value, obs: o.value, dados: dd ? dd.value : null};
+      function enviar(){
+        var corpo = {item_id: i.id}, mudou = false;
+        if (v.value !== ultimo.valor){ corpo.valor = v.value; mudou = true; }
+        if (o.value !== ultimo.obs){ corpo.obs = o.value; mudou = true; }
+        if (dd && dd.value !== ultimo.dados){ corpo.dados = dd.value; mudou = true; }
+        if (!mudou) return;
+        ultimo = {valor: v.value, obs: o.value, dados: dd ? dd.value : null};
+        salvar(corpo, st).then(function(j){ if ("valor" in corpo){ i.valor = j.valor; progresso(); } }).catch(function(){});
+      }
+      campo(v, "input", enviar); campo(o, "input", enviar); if (dd) campo(dd, "input", enviar);
+      v.addEventListener("blur", function(){ if (i.valor != null) v.value = brl(i.valor); });
+    });
+    var g = document.getElementById("geral"), ug = g.value;
+    campo(g, "input", function(){ if (g.value === ug) return; ug = g.value; salvar({obs_geral: g.value}, document.getElementById("stg")).catch(function(){}); });
+  }
+  document.getElementById("enviar").addEventListener("click", function(){
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    var hint = document.getElementById("hint");
+    setTimeout(function(){
+      var n = itens.filter(function(i){ return i.valor != null; }).length;
+      hint.textContent = "Recebido. " + n + " de " + itens.length + " itens com valor. Você pode voltar e alterar quando quiser.";
+      hint.style.color = "#15803d";
+    }, 600);
+  });
+  if (!token){ lista.innerHTML = '<div class="msg">Link incompleto.</div>'; return; }
+  fetch(api).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.erro || "Link indisponível."); return j; }); })
+    .then(render)
+    .catch(function(e){ lista.innerHTML = '<div class="msg">' + esc(e.message || "Link indisponível.") + '</div>'; });
+})();
+</script>
+</body>
+</html>
