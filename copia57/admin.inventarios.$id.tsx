@@ -1,0 +1,346 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { ArrowLeft, CloudOff, Download, Loader2, Plus, Users } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useEnvioInventario } from "@/components/inventario/envio";
+import {
+  addArea,
+  definirEquipeInventario,
+  exportarInventario,
+  getInventario,
+  listEquipe,
+  processarItem,
+  salvarItem,
+  type ItemLista,
+} from "@/lib/inventario.functions";
+import { registrarModoOffline, salvarCache } from "@/lib/inventario-offline";
+import { cn } from "@/lib/utils";
+
+const SITUACAO: Record<string, string> = {
+  funcionando: "em operação",
+  parado: "fora de operação",
+  manutencao: "precisa de manutenção",
+  sucata: "sucata",
+};
+
+export const Route = createFileRoute("/_authenticated/admin/inventarios/$id")({
+  validateSearch: (s: Record<string, unknown>): { ver?: "itens" | "preco" } => ({ ver: s.ver === "preco" ? "preco" : undefined }),
+  head: () => ({ meta: [{ title: "Inventário — Painel Conecta Ativos" }, { name: "robots", content: "noindex" }] }),
+  component: InventarioPage,
+});
+
+const ROTULO: Record<string, { txt: string; cls: string }> = {
+  processando: { txt: "IA lendo", cls: "bg-primary-soft text-primary-deep" },
+  conferir: { txt: "Conferir", cls: "bg-[#FFF4E0] text-[#8A5300]" },
+  pronto: { txt: "Pronto", cls: "bg-[#DCFCE7] text-[#15803D]" },
+};
+
+function Precificacao({ itens, areas }: { itens: ItemLista[]; areas: Map<string, string> }) {
+  const qc = useQueryClient();
+  const fnSalvar = useServerFn(salvarItem);
+  const [so, setSo] = useState<"todos" | "sem">("sem");
+  const lista = itens.filter((i) => so === "todos" || i.valor_venda == null).sort((a, b) => a.numero - b.numero);
+  const salvar = useMutation({
+    mutationFn: (v: { id: string; campos: Record<string, unknown> }) => fnSalvar({ data: v }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["inventario"] }),
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const brl = (n: number | null) => (n == null ? "" : n.toLocaleString("pt-BR"));
+  const total = (k: "valor_compra" | "valor_venda") => itens.reduce((s, i) => s + (i[k] ?? 0) * (i.quantidade || 1), 0);
+
+  return (
+    <div className="mt-4 space-y-3">
+      <div className="flex flex-wrap gap-2 text-sm">
+        {(["sem", "todos"] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setSo(k)} className={cn("rounded-full border px-3 py-1", so === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface")}>
+            {k === "sem" ? `Sem preço (${itens.filter((i) => i.valor_venda == null).length})` : `Todos (${itens.length})`}
+          </button>
+        ))}
+        <span className="ml-auto text-xs text-metal">
+          Compra total: <b className="text-graphite">R$ {total("valor_compra").toLocaleString("pt-BR")}</b> · Venda total:{" "}
+          <b className="text-graphite">R$ {total("valor_venda").toLocaleString("pt-BR")}</b>
+        </span>
+      </div>
+      <ul className="grid gap-2">
+        {lista.map((i) => (
+          <li key={i.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+            {i.capa ? <img src={i.capa} alt="" className="h-12 w-12 rounded-xl object-cover" /> : <span className="h-12 w-12 rounded-xl bg-muted" />}
+            <Link to="/admin/inventarios/item/$itemId" params={{ itemId: i.id }} className="min-w-[160px] flex-1">
+              <span className="block text-sm font-semibold text-graphite">{i.titulo || i.codigo}</span>
+              <span className="text-xs text-metal">
+                {i.codigo} · {i.quantidade} un{i.area_id && areas.get(i.area_id) ? ` · ${areas.get(i.area_id)}` : ""}
+              </span>
+            </Link>
+            <label className="text-[11px] text-metal">
+              Compra R$
+              <Input
+                inputMode="decimal"
+                className="h-9 w-28 rounded-xl"
+                defaultValue={brl(i.valor_compra)}
+                onBlur={(e) => e.target.value !== brl(i.valor_compra) && salvar.mutate({ id: i.id, campos: { valor_compra: e.target.value } })}
+              />
+            </label>
+            <label className="text-[11px] text-metal">
+              Venda R$
+              <Input
+                inputMode="decimal"
+                className="h-9 w-28 rounded-xl"
+                defaultValue={brl(i.valor_venda)}
+                onBlur={(e) => e.target.value !== brl(i.valor_venda) && salvar.mutate({ id: i.id, campos: { valor_venda: e.target.value } })}
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+      {lista.length === 0 && <p className="text-sm text-metal">Tudo precificado.</p>}
+    </div>
+  );
+}
+
+/** Quem da equipe de inventário pode coletar aqui (administradora e vendedoras já podem sempre). */
+function QuemColeta({ inventarioId, equipe, aoMudar }: { inventarioId: string; equipe: string[]; aoMudar: () => void }) {
+  const fnEquipe = useServerFn(listEquipe);
+  const fnDefinir = useServerFn(definirEquipeInventario);
+  const q = useQuery({ queryKey: ["inventario-equipe"], queryFn: () => fnEquipe(), retry: 0 });
+  const definir = useMutation({
+    mutationFn: (ids: string[]) => fnDefinir({ data: { inventario_id: inventarioId, user_ids: ids } }),
+    onSuccess: aoMudar,
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const ativos = (q.data ?? []).filter((m) => m.ativo);
+  if (!q.data) return null;
+  return (
+    <div className="mt-4 rounded-2xl border border-border bg-surface p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-graphite">
+        <Users className="h-4 w-4 text-primary" /> Quem coleta pelo app
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <span className="rounded-full bg-muted px-3 py-1 text-xs text-metal">Marina, Gabrieli e Fabia</span>
+        {ativos.map((m) => {
+          const dentro = equipe.includes(m.user_id);
+          return (
+            <button
+              key={m.user_id}
+              type="button"
+              disabled={definir.isPending}
+              onClick={() => definir.mutate(dentro ? equipe.filter((x) => x !== m.user_id) : [...equipe, m.user_id])}
+              className={cn("rounded-full border px-3 py-1 text-xs", dentro ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-metal")}
+            >
+              {dentro ? "✓ " : "+ "}
+              {m.nome}
+            </button>
+          );
+        })}
+        {ativos.length === 0 && (
+          <Link to="/admin/inventarios" className="text-xs text-primary">
+            Cadastrar alguém da equipe
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Lê um item com a IA (só o item escolhido, para não gastar à toa). */
+function BotaoLerIA({ itemId, aoTerminar }: { itemId: string; aoTerminar: () => void }) {
+  const fnIA = useServerFn(processarItem);
+  const ler = useMutation({
+    mutationFn: () => fnIA({ data: { id: itemId } }),
+    onSuccess: (r) => {
+      if (r && "ok" in r && r.ok === false) toast.error(`A IA não conseguiu ler: ${(r as { erro?: string }).erro ?? "tente de novo"}`);
+      else toast.success("Item lido pela IA");
+      aoTerminar();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  return (
+    <button
+      type="button"
+      disabled={ler.isPending}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        ler.mutate();
+      }}
+      className="flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-70"
+    >
+      {ler.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {ler.isPending ? "Lendo…" : "Ler com IA"}
+    </button>
+  );
+}
+
+function InventarioPage() {
+  const { id } = Route.useParams();
+  const { ver = "itens" } = Route.useSearch();
+  const qc = useQueryClient();
+  const fnGet = useServerFn(getInventario);
+  const fnArea = useServerFn(addArea);
+  const fnExport = useServerFn(exportarInventario);
+  const q = useQuery({
+    queryKey: ["inventario", id],
+    queryFn: () => fnGet({ data: { id } }),
+    refetchInterval: (query) => (query.state.data?.itens.some((i) => i.status === "processando") ? 5000 : false),
+  });
+  const atualizar = () => void qc.invalidateQueries({ queryKey: ["inventario", id] });
+  const envio = useEnvioInventario(atualizar);
+  useEffect(() => registrarModoOffline(["/app"]), [id]);
+  useEffect(() => {
+    if (q.data) salvarCache({ id, nome: q.data.inventario.nome, areas: q.data.areas });
+  }, [q.data, id]);
+  const [filtroArea, setFiltroArea] = useState<string>("");
+  // Ao voltar de um item, a lista abre no item em que você estava (não no início).
+  const voltou = useRef(false);
+  useEffect(() => {
+    if (!q.data || voltou.current) return;
+    voltou.current = true;
+    let ultimo: string | null = null;
+    try {
+      ultimo = sessionStorage.getItem(`inv-ultimo:${id}`);
+    } catch {
+      /* navegador sem sessionStorage */
+    }
+    if (!ultimo) return;
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-item-id="${ultimo}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.classList.add("ring-2", "ring-primary", "rounded-2xl");
+      window.setTimeout(() => el.classList.remove("ring-2", "ring-primary", "rounded-2xl"), 1500);
+    });
+  }, [q.data, id]);
+  const [novaArea, setNovaArea] = useState("");
+
+  const criarArea = useMutation({
+    mutationFn: () => fnArea({ data: { inventario_id: id, nome: novaArea } }),
+    onSuccess: () => {
+      setNovaArea("");
+      atualizar();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const exportar = useMutation({
+    mutationFn: () => fnExport({ data: { id } }),
+    onSuccess: (r) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+      a.download = `${r.nome.replace(/[^\wÀ-ú -]/g, "").trim() || "inventario"}.csv`;
+      a.click();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const areas = useMemo(() => new Map((q.data?.areas ?? []).map((a) => [a.id, a.nome])), [q.data]);
+  if (q.isLoading) return <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-metal" />;
+  if (q.error || !q.data) return <p className="mt-6 text-sm text-destructive">{(q.error as Error)?.message}</p>;
+  const inv = q.data.inventario as { nome: string; cidade?: string | null; estado?: string | null; data_visita?: string | null };
+  const itens = q.data.itens.filter((i) => !filtroArea || i.area_id === filtroArea);
+  const n = (s: string) => q.data.itens.filter((i) => i.status === s).length;
+
+  return (
+    <div className="min-w-0 max-w-3xl pb-24">
+      <Link to="/admin/inventarios" className="inline-flex items-center gap-1 text-sm text-metal hover:text-graphite">
+        <ArrowLeft className="h-4 w-4" /> Inventários
+      </Link>
+      <h1 className="mt-2 text-2xl font-semibold text-graphite">{inv.nome}</h1>
+      <p className="text-sm text-metal">
+        {[inv.cidade && `${inv.cidade}${inv.estado ? `/${inv.estado}` : ""}`, inv.data_visita && `visita ${inv.data_visita.split("-").reverse().join("/")}`].filter(Boolean).join(" · ")}
+      </p>
+
+      <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+        {[
+          ["itens", q.data.itens.length, "text-graphite"],
+          ["prontos", n("pronto"), "text-[#15803D]"],
+          ["conferir", n("conferir") + n("processando"), "text-[#8A5300]"],
+        ].map(([r, v, c]) => (
+          <div key={String(r)} className="rounded-2xl border border-border bg-surface p-2">
+            <b className={cn("block text-lg", String(c))}>{v}</b>
+            <span className="text-xs text-metal">{r}</span>
+          </div>
+        ))}
+      </div>
+
+      <QuemColeta inventarioId={id} equipe={((q.data.inventario as { equipe?: string[] }).equipe ?? []) as string[]} aoMudar={atualizar} />
+
+      <div className="mt-4 flex gap-2 border-b border-border text-sm">
+        {(["itens", "preco"] as const).map((k) => (
+          <Link
+            key={k}
+            to="/admin/inventarios/$id"
+            params={{ id }}
+            search={{ ver: k === "preco" ? "preco" : undefined }}
+            className={cn("-mb-px border-b-2 px-3 py-2 font-semibold", ver === k ? "border-primary text-primary" : "border-transparent text-metal")}
+          >
+            {k === "itens" ? "Itens" : "Precificação"}
+          </Link>
+        ))}
+        <button type="button" className="ml-auto flex items-center gap-1 px-2 text-xs font-semibold text-primary" disabled={exportar.isPending} onClick={() => exportar.mutate()}>
+          <Download className="h-4 w-4" /> Planilha
+        </button>
+      </div>
+
+      {ver === "preco" ? (
+        <Precificacao itens={q.data.itens} areas={areas} />
+      ) : (
+        <>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => setFiltroArea("")} className={cn("rounded-full border px-3 py-1 text-xs", !filtroArea ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface")}>
+              Todas as áreas
+            </button>
+            {q.data.areas.map((a) => (
+              <button key={a.id} type="button" onClick={() => setFiltroArea(a.id)} className={cn("rounded-full border px-3 py-1 text-xs", filtroArea === a.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface")}>
+                {a.nome}
+              </button>
+            ))}
+            <span className="flex items-center gap-1">
+              <Input className="h-7 w-28 rounded-full text-xs" placeholder="+ área" value={novaArea} onChange={(e) => setNovaArea(e.target.value)} onKeyDown={(e) => e.key === "Enter" && novaArea.trim() && criarArea.mutate()} />
+              {novaArea.trim() && (
+                <button type="button" aria-label="Criar área" onClick={() => criarArea.mutate()}>
+                  <Plus className="h-4 w-4 text-primary" />
+                </button>
+              )}
+            </span>
+          </div>
+
+          {(envio.pendentes > 0 || !envio.online) && (
+            <p className={cn("mt-3 flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs", envio.online ? "bg-primary-soft text-primary-deep" : "bg-[#FFF4E0] text-[#8A5300]")}>
+              {!envio.online && <CloudOff className="h-4 w-4" />}
+              {envio.online
+                ? `Enviando ${envio.pendentes} ${envio.pendentes === 1 ? "item guardado" : "itens guardados"} no celular…`
+                : `Sem internet · ${envio.pendentes} ${envio.pendentes === 1 ? "item guardado" : "itens guardados"} no celular, envia quando o sinal voltar`}
+            </p>
+          )}
+          {itens.length === 0 && <p className="mt-6 rounded-2xl bg-muted p-4 text-sm text-metal">Nenhum item ainda. Toque em "+ Item" para começar.</p>}
+          <ul className="mt-3 grid gap-2">
+            {itens.map((i) => (
+              <li key={i.id} data-item-id={i.id}>
+                <Link to="/admin/inventarios/item/$itemId" params={{ itemId: i.id }} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-2.5 transition-colors hover:border-primary">
+                  {i.capa ? <img src={i.capa} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : <span className="h-14 w-14 shrink-0 rounded-xl bg-muted" />}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-graphite">
+                      {i.codigo} · {i.titulo || (i.status === "processando" ? "lendo fotos…" : "sem nome")}
+                    </span>
+                    <span className="block truncate text-xs text-metal">
+                      {[i.area_id && areas.get(i.area_id), i.quantidade > 1 && `${i.quantidade} unidades`, SITUACAO[i.estado ?? ""] ?? i.estado, (i.ia_erro || !i.lido) && "IA não leu"].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
+                  {q.data.papel === "admin" && i.status !== "processando" && (!i.lido || i.ia_erro) && (i.capa || i.tem_fala) && <BotaoLerIA itemId={i.id} aoTerminar={atualizar} />}
+                  <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold", ROTULO[i.status]?.cls)}>{ROTULO[i.status]?.txt ?? i.status}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link to="/app/coleta/$id" params={{ id }} className="fixed bottom-6 right-6 z-40 rounded-full bg-primary px-6 py-4 text-sm font-bold text-primary-foreground shadow-lg">
+            + Item
+          </Link>
+        </>
+      )}
+
+    </div>
+  );
+}
