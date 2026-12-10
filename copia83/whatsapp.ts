@@ -51,7 +51,7 @@ export function linhaAssinatura(nome: string = assinaturaAtual): string {
 /** Texto do modelo aprovado pela Meta para iniciar conversa pelo app (igual ao da função whatsapp-enviar). */
 export function textoModelo(texto: string, nome: string = assinaturaAtual || "equipe"): string {
   const meio = texto.replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
-  return `Oii, aqui é a ${nome}, da Conecta Ativos.\n\n${meio}\n\nPode me responder por aqui?`;
+  return `Oii, aqui é a ${nome}.\n\n${meio}\n\nPode me responder por aqui?`;
 }
 /** Coloca o nome de quem está escrevendo na primeira linha (sem repetir se já estiver lá). */
 export function comAssinatura(texto: string): string {

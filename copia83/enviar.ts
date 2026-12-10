@@ -11,7 +11,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 // Modelo para iniciar conversa: começa e termina com texto fixo (regra da Meta); {{2}} é o que a vendedora digita.
-const MODELO = { nome: "iniciar_conversa_v1", idioma: "pt_BR", texto: "Oii, aqui é a {{1}}, da Conecta Ativos.\n\n{{2}}\n\nPode me responder por aqui?" };
+const MODELO = { nome: "iniciar_conversa_v2", idioma: "pt_BR", texto: "Oii, aqui é a {{1}}.\n\n{{2}}\n\nPode me responder por aqui?" };
 // A Meta não aceita quebra de linha, tab ou mais de 4 espaços seguidos dentro do campo.
 const paramModelo = (v: unknown, max: number) => String(v ?? "").replace(/[\r\n\t]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max);
 async function wabaDoNumero(chave: string, numero: string): Promise<string | null> {
