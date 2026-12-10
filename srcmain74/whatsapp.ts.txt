@@ -1,0 +1,87 @@
+import { temPrecoReduzido } from "./preco-reduzido";
+import { formatarPreco } from "./preco";
+import { formatLocation, tituloAnuncio, valorPreenchido, type Equipment } from "../data/equipment";
+import { equipmentCode } from "./lead-form";
+import { precoAnuncio } from "./admin-anuncios";
+import { textoPreco, type DadosPreco } from "./promocao";
+import { equipmentLink } from "./equipment-link";
+
+export { equipmentLink } from "./equipment-link";
+
+export function announcementWhatsappMessage(
+  equipment: Pick<
+    Equipment,
+    | "id"
+    | "titulo"
+    | "cidade"
+    | "estado"
+    | "ano"
+    | "linkCode"
+    | "modoPreco"
+    | "preco"
+    | "precoPromocional"
+    | "precoAnterior"
+  >,
+): string {
+  if (equipment.modoPreco === "oferta")
+    return `Olá! Quero fazer uma oferta para o equipamento ${equipment.titulo} (código ${equipmentCode(equipment)}): R$ ___\n${equipmentLink(equipment)}`;
+  const reduzido = temPrecoReduzido({
+    preco_min: equipment.preco?.min,
+    preco_anterior: equipment.precoAnterior,
+    preco_promocional: equipment.precoPromocional,
+    modo_preco: equipment.modoPreco,
+  })
+    ? `Preço reduzido de ${formatarPreco(equipment.precoAnterior ?? 0)} para ${formatarPreco(equipment.preco?.min ?? 0)}`
+    : "";
+  const promocao =
+    equipment.precoPromocional != null
+      ? textoPreco({
+          preco_min: equipment.preco?.min,
+          preco_max: equipment.preco?.max,
+          preco_promocional: equipment.precoPromocional,
+          modo_preco: equipment.modoPreco,
+          sob_consulta: !equipment.preco,
+        })
+      : "";
+  return `Olá! Tenho interesse no equipamento ${equipment.titulo} (${formatLocation(equipment.cidade, equipment.estado)}${equipment.ano ? `, ${equipment.ano}` : ""}) anunciado na Conecta Ativos.${reduzido ? `\n${reduzido}` : ""}${promocao.includes("promoção") ? `\nPreço: ${promocao}` : ""}\nCódigo: ${equipmentCode(equipment)}\n${equipmentLink(equipment)}`;
+}
+
+interface RespostaAnuncio extends DadosPreco {
+  preco_anterior?: number | null;
+  id: string;
+  linkCode?: string | undefined;
+  titulo: string | null;
+  fabricante: string;
+  modelo: string;
+  cidade: string | null;
+  estado: string;
+  tecnicos: unknown;
+  preco_min: number | null;
+  preco_max: number | null;
+  sob_consulta: boolean;
+}
+
+export function whatsappReply(e: RespostaAnuncio): string {
+  const tecnicos =
+    e.tecnicos && typeof e.tecnicos === "object" && !Array.isArray(e.tecnicos) ? e.tecnicos : {};
+  const dados = Object.entries(tecnicos).flatMap(([campo, valor]) => {
+    const chave = campo
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+    if (chave === "preco negociavel" || typeof valor !== "string" || !valorPreenchido(valor))
+      return [];
+    return [`${chave === "itens inclusos" ? "Acompanha" : campo}: ${valor.trim()}`];
+  });
+  return [
+    e.titulo?.trim() || tituloAnuncio(e.fabricante, e.modelo),
+    `Código: ${equipmentCode(e)}`,
+    `Localização: ${formatLocation(e.cidade, e.estado)}`,
+    ...dados,
+    temPrecoReduzido(e)
+      ? `Preço reduzido de ${formatarPreco(e.preco_anterior ?? 0)} para ${formatarPreco(e.preco_min ?? 0)}`
+      : `Preço: ${precoAnuncio(e)}`,
+    equipmentLink(e),
+  ].join("\n");
+}
