@@ -79,9 +79,11 @@ function todosLitros(texto: string): number[] {
 
 function pontos(procura: string, texto: string): number | null {
   const fp = familia(procura);
-  const fc = familia(texto);
-  if (!fp || !fc || fp.nome !== fc.nome) return null;
-  let p = fp.palavra === fc.palavra ? 3 : 1;
+  if (!fp) return null;
+  // O equipamento pode ser de mais de uma família (ex.: "enchedora e tampadora").
+  const m = FAMILIAS.find((f) => f.nome === fp.nome)!.re.exec(semAcento(texto));
+  if (!m) return null;
+  let p = (m[1] ?? m[0]).replace(/(es|s)$/, "") === fp.palavra ? 3 : 1;
   const lp = litros(procura);
   const lcs = todosLitros(texto);
   if (lp && lcs.length) {
